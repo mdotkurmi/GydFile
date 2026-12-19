@@ -117,6 +117,7 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                             trailing = {
                                 Row {
                                     if (cloud != null) TextButton(onClick = { signIn(cloud, c.id) }) { Text("Sign in") }
+                                    if (c.kind == FsKind.SFTP) TextButton(onClick = { nav.go(Screen.ServerTools(c.id)) }) { Text("Tools") }
                                     TextButton(onClick = { removing = c }) { Text("Remove") }
                                 }
                             }) {

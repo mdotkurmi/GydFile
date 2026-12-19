@@ -50,7 +50,22 @@ The design and the full feature plan were agreed before this code was written.
 - **Photo editor:** turn, mirror, crop, brightness, contrast and saturation, saved as a new photo; can leave out
   where the photo was taken.
 
-The engineer pack (Gerber, BOM, schematic viewers) comes in phase 3.
+## Added in phase 3
+
+- **Engineer pack:** a PCB viewer for Gerber (RS-274X) and Excellon drill files, from a zip or a folder, with
+  layer toggles, top and bottom views, board size and a drill table; a BOM view that groups parts and flags
+  quantities that don't match the designators; colours for code (C, C++, Arduino, Kotlin, Java, Python,
+  JavaScript, TypeScript, Go, Rust, shell, SQL, Verilog, VHDL, JSON, YAML, XML).
+- **Share on Wi-Fi:** any browser on the same network opens a phone folder from a link or QR code (with a key in
+  the link), and can add files if you allow it.
+- **Phone as an FTP server:** for computers, TVs and file managers, with a generated password.
+- **Share links:** a link (and QR code) to a cloud file. S3 links end after 1 hour, 1 day or 7 days; Dropbox and
+  OneDrive end too where the plan allows; Google Drive links last until you stop sharing.
+- **Server copy:** copies inside your own SSH server are done by the server, and its Tools page downloads a web
+  address straight to the server or runs rclone copies between clouds set up there.
+- **Root mode:** on a rooted phone, opens Android/data, Android/obb, /data/data and the whole phone.
+
+Not done yet: Shizuku (power mode without root) and a share link for Box and pCloud.
 
 ## Install on a phone
 

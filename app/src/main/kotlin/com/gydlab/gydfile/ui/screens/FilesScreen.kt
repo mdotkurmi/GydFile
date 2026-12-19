@@ -190,12 +190,8 @@ fun FilesScreen(nav: Nav, st: FilesState) {
                     TextButton(onClick = { st.clip = null }) { Text("Cancel") }
                     TextButton(onClick = {
                         val target = st.pane
-                        app.transfers.start(
-                            TransferRequest(clip.fs, clip.items, target.fs, target.path, move = clip.cut, verify = app.settings.verifyCopies, conflict = app.settings.conflict),
-                            (if (clip.cut) "Move " else "Copy ") + "${clip.items.size} item(s) to ${target.trail.last().second}", clip.sourceDir,
-                        ) { st.refreshAll() }
+                        startCopy(clip.fs, clip.items, target.fs, target.path, clip.cut, clip.sourceDir, target.trail.last().second) { st.refreshAll() }
                         st.clip = null
-                        toast("Started. Progress is in Activity.")
                     }) { Text("Paste here", fontWeight = FontWeight.Bold) }
                 }
             }
@@ -283,6 +279,7 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
     val p = st.pane
     val items = p.entries.filter { it.path in p.selected }
     var confirmDelete by remember { mutableStateOf(false) }
+    var linkFor by remember { mutableStateOf<VEntry?>(null) }
     var rename by remember { mutableStateOf(false) }
     var compress by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -315,6 +312,8 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
                     if (items.size == 1) DropdownMenuItem(text = { Text("Rename") }, onClick = { more = false; rename = true })
                     if (local) DropdownMenuItem(text = { Text("Compress") }, onClick = { more = false; compress = true })
                     if (items.size == 1) DropdownMenuItem(text = { Text("Details") }, onClick = { more = false; info = true })
+                    if (items.size == 1 && !items[0].isDir && p.fs is com.gydlab.gydfile.core.vfs.Linkable)
+                        DropdownMenuItem(text = { Text("Make a link") }, onClick = { more = false; linkFor = items[0] })
                     DropdownMenuItem(text = { Text("Select all") }, onClick = { more = false; p.selected.clear(); p.selected.addAll(p.entries.map { it.path }) })
                 }
             }
@@ -344,17 +343,34 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
         }
     }
     if (info && items.size == 1) InfoDialog(p.fs, items[0]) { info = false }
+    linkFor?.let { e -> ShareLinkDialog(p.fs, e) { linkFor = null } }
 }
 
 private fun startTo(st: FilesState, items: List<VEntry>, move: Boolean) {
     val app = GydFileApp.app
     val from = st.pane
     val to = st.other
-    app.transfers.start(
-        TransferRequest(from.fs, items, to.fs, to.path, move = move, verify = app.settings.verifyCopies, conflict = app.settings.conflict),
-        (if (move) "Move " else "Copy ") + "${items.size} item(s) to ${to.trail.last().second}", from.path,
-    ) { st.refreshAll() }
+    startCopy(from.fs, items, to.fs, to.path, move, from.path, to.trail.last().second) { st.refreshAll() }
     from.selected.clear()
+}
+
+/** Copies or moves; inside one SSH server the server does it, so nothing passes through the phone. */
+fun startCopy(fromFs: Vfs, items: List<VEntry>, toFs: Vfs, toPath: String, move: Boolean, sourceDir: String, toName: String, onDone: () -> Unit) {
+    val app = GydFileApp.app
+    val what = (if (move) "Move " else "Copy ") + "${items.size} item(s) to $toName"
+    if (fromFs is com.gydlab.gydfile.core.vfs.SftpFs && fromFs.id == toFs.id) {
+        app.scope.task("The server couldn't copy them") {
+            com.gydlab.gydfile.core.share.ServerRelay(fromFs).copyInside(items.map { it.path }, toPath, move)
+            app.journal.add(what, "Done on ${fromFs.title} itself", com.gydlab.gydfile.core.journal.Op.Note("server-copy"))
+            withContext(Dispatchers.Main) { toast("${fromFs.title} did it on the server: $what"); onDone() }
+        }
+        toast("Asked ${fromFs.title} to do it on the server")
+        return
+    }
+    app.transfers.start(
+        TransferRequest(fromFs, items, toFs, toPath, move = move, verify = app.settings.verifyCopies, conflict = app.settings.conflict),
+        what, sourceDir,
+    ) { onDone() }
     toast("Started. Progress is in Activity.")
 }
 

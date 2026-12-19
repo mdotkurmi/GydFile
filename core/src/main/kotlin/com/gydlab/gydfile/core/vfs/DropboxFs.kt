@@ -20,7 +20,7 @@ import java.io.RandomAccessFile
 import java.time.Instant
 
 /** Dropbox. Paths are Dropbox paths such as "/Photos/a.jpg"; the top is "/". */
-class DropboxFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs {
+class DropboxFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs, Linkable {
     override val kind = FsKind.DROPBOX
     override val root = "/"
     private val api = CloudApi(token)
@@ -128,6 +128,20 @@ class DropboxFs(override val id: String, override val title: String, token: susp
     }
 
     override suspend fun parentOf(path: String): String? = VPaths.parent(path)
+
+    /** An end date needs a paid Dropbox plan; without one the link lasts until it's removed. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val until = Instant.ofEpochMilli(System.currentTimeMillis() + validSeconds * 1000).toString().substringBefore('.') + "Z"
+        val withDate = buildJsonObject { put("path", path); putJsonObject("settings") { put("expires", until); put("requested_visibility", "public") } }
+        val (code, o) = api.post("$rpc/sharing/create_shared_link_with_settings", withDate.toString(), "Making a Dropbox link", setOf(400, 409))
+        if (code == 200 && o != null) return ShareLink(o["url"]!!.jsonPrimitive.content, System.currentTimeMillis() + validSeconds * 1000)
+        // No end date allowed, or a link already exists: use or make a plain one.
+        val (c2, o2) = api.post("$rpc/sharing/create_shared_link_with_settings", buildJsonObject { put("path", path) }.toString(), "Making a Dropbox link", setOf(409))
+        if (c2 == 200 && o2 != null) return ShareLink(o2["url"]!!.jsonPrimitive.content, null, "Dropbox allows an end date only on paid plans")
+        val list = api.post("$rpc/sharing/list_shared_links", buildJsonObject { put("path", path); put("direct_only", true) }.toString(), "Reading Dropbox links").second
+        val url = list?.get("links")?.jsonArray?.firstOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.content ?: throw IOException("Dropbox gave no link")
+        return ShareLink(url, null, "This file already had a Dropbox link")
+    }
 
     companion object {
         fun config(appKey: String, redirect: String) = OAuthConfig(

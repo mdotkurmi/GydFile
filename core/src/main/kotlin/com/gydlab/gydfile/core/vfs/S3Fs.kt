@@ -67,6 +67,23 @@ object SigV4 {
         return "AWS4-HMAC-SHA256 Credential=$accessKey/$scope, SignedHeaders=$signed, Signature=$sig"
     }
 
+    /**
+     * Query parameters for a presigned GET: a link anyone can open until it expires (at most 7 days).
+     * [path] is the request path as the server sees it, [host] the host header.
+     */
+    fun presign(path: String, host: String, accessKey: String, secret: String, region: String, amzDate: String, expires: Long, service: String = "s3"): Map<String, String> {
+        val date = amzDate.substring(0, 8)
+        val scope = "$date/$region/$service/aws4_request"
+        val q = sortedMapOf(
+            "X-Amz-Algorithm" to "AWS4-HMAC-SHA256", "X-Amz-Credential" to "$accessKey/$scope", "X-Amz-Date" to amzDate,
+            "X-Amz-Expires" to expires.coerceIn(1, 604800).toString(), "X-Amz-SignedHeaders" to "host",
+        )
+        val canonicalQuery = q.entries.joinToString("&") { "${encode(it.key, false)}=${encode(it.value, false)}" }
+        val canonical = listOf("GET", encode(path, true), canonicalQuery, "host:$host\n", "host", "UNSIGNED-PAYLOAD").joinToString("\n")
+        val toSign = "AWS4-HMAC-SHA256\n$amzDate\n$scope\n${sha256Hex(canonical.toByteArray())}"
+        return q + ("X-Amz-Signature" to Hash.hex(hmac(signingKey(secret, date, region, service), toSign)))
+    }
+
     fun amzDate(now: Date = Date()): String =
         SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(now)
 }
@@ -83,7 +100,7 @@ class S3Fs(
     private val region: String,
     private val accessKey: String,
     private val secretKey: String,
-) : Vfs {
+) : Vfs, Linkable {
     override val kind = FsKind.S3
     override val root = "/"
     private val base = endpoint.trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
@@ -213,6 +230,14 @@ class S3Fs(
     override suspend fun rename(path: String, newName: String) = relocate(path, VPaths.join(VPaths.parent(path) ?: "/", newName))
     override suspend fun move(path: String, newParent: String) = relocate(path, VPaths.join(newParent, VPaths.name(path)))
     override suspend fun parentOf(path: String): String? = VPaths.parent(path)
+
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val secs = validSeconds.coerceIn(60, 604800)
+        val p = "/$bucket/" + key(path)
+        val q = SigV4.presign(p, host, accessKey, secretKey, region, SigV4.amzDate(), secs)
+        val url = base + SigV4.encode(p, true) + "?" + q.entries.joinToString("&") { "${SigV4.encode(it.key, false)}=${SigV4.encode(it.value, false)}" }
+        return ShareLink(url, System.currentTimeMillis() + secs * 1000, if (validSeconds > secs) "S3 links last 7 days at most" else "")
+    }
 
     companion object {
         /** Endpoints of common S3-compatible services; {region} and {account} are filled in by the person. */

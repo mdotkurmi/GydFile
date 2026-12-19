@@ -89,6 +89,7 @@ fun MainScreen(open: String?) {
         when (open) {
             "activity" -> nav.tab(Screen.Activity)
             "downloads" -> nav.go(Screen.Downloads)
+            "share" -> nav.go(Screen.Share)
             "connections" -> if (nav.current != Screen.Connections) nav.go(Screen.Connections)
         }
     }
@@ -142,6 +143,11 @@ fun MainScreen(open: String?) {
                 Screen.Vault -> VaultScreen(nav)
                 Screen.Apps -> AppsScreen(nav)
                 is Screen.Editor -> EditorScreen(nav, s)
+                is Screen.Pcb -> PcbScreen(nav, s)
+                is Screen.Bom -> BomScreen(nav, s)
+                Screen.Share -> ShareScreen(nav)
+                is Screen.ServerTools -> ServerToolsScreen(nav, s)
+                Screen.Root -> RootScreen(nav, files)
             }
         }
     }
