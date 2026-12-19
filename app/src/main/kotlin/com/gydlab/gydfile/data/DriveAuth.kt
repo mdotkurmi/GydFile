@@ -1,6 +1,7 @@
 package com.gydlab.gydfile.data
 
 import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -40,9 +41,21 @@ class DriveAuth(private val context: Context) {
         return result.accessToken ?: throw IOException("Google gave no access")
     }
 
-    /** Starts adding a Google account: returns a token now, or the sign-in screen to show. */
-    suspend fun begin(): Pair<String?, PendingIntent?> {
-        val result = Identity.getAuthorizationClient(context).authorize(request(null)).await()
+    /**
+     * Android's own account chooser, listing every Google account on the phone plus "Add account".
+     * Asking for the account first is what lets several accounts be connected: without it Google
+     * silently reuses the account that was signed in last.
+     */
+    fun chooser(): Intent = AccountManager.newChooseAccountIntent(
+        null, null, arrayOf("com.google"), null, null, null, null,
+    )
+
+    /** The email picked in [chooser]'s result. */
+    fun chosen(data: Intent?): String? = data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+
+    /** Starts adding [account]: returns a token now, or the sign-in screen to show. */
+    suspend fun begin(account: String): Pair<String?, PendingIntent?> {
+        val result = Identity.getAuthorizationClient(context).authorize(request(account)).await()
         return if (result.hasResolution()) null to result.pendingIntent else result.accessToken to null
     }
 

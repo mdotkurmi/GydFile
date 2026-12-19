@@ -77,7 +77,7 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                 JSONObject(r.body!!.string()).getJSONObject("user").getString("emailAddress")
             }
         }
-        if (saved.any { it.kind == FsKind.GOOGLE_DRIVE && it.account == email }) { toast("$email is already connected"); return }
+        if (saved.any { it.kind == FsKind.GOOGLE_DRIVE && it.account.equals(email, ignoreCase = true) }) { toast("$email is already connected"); return }
         app.connections.upsert(Connection(kind = FsKind.GOOGLE_DRIVE, title = "Google Drive · $email", account = email))
         toast("Connected $email")
     }
@@ -88,6 +88,26 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
         scope.task("Google sign-in didn't finish") {
             val token = app.drive.finish(r.data).accessToken ?: throw IllegalStateException("no access")
             saveGoogle(token)
+        }
+    }
+
+    // Step 1 of adding a Google account: the person picks which one (or adds a new one to the phone).
+    val pickAccount = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val email = if (r.resultCode == Activity.RESULT_OK) app.drive.chosen(r.data) else null
+        if (email == null) { googleBusy = false; return@rememberLauncherForActivityResult }
+        if (saved.any { it.kind == FsKind.GOOGLE_DRIVE && it.account.equals(email, ignoreCase = true) }) {
+            googleBusy = false; toast("$email is already connected"); return@rememberLauncherForActivityResult
+        }
+        // Step 2: Drive access for that exact account.
+        scope.launch {
+            try {
+                val (token, pi) = app.drive.begin(email)
+                if (token != null) { googleBusy = false; saveGoogle(token) }
+                else if (pi != null) signIn.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } catch (e: Exception) {
+                googleBusy = false
+                toast("Google sign-in didn't work: ${e.message}")
+            }
         }
     }
 
@@ -111,16 +131,7 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                 PlaceRow(GI.cloud, Color(0xFF2F9E44), "Google Drive", "Add each Google account you use; they all stay connected",
                     trailing = { if (googleBusy) CircularProgressIndicator(Modifier.padding(8.dp)) }) {
                     googleBusy = true
-                    scope.launch {
-                        try {
-                            val (token, pi) = app.drive.begin()
-                            if (token != null) { googleBusy = false; saveGoogle(token) }
-                            else if (pi != null) signIn.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-                        } catch (e: Exception) {
-                            googleBusy = false
-                            toast("Google sign-in isn't set up in this build yet: ${e.message}")
-                        }
-                    }
+                    pickAccount.launch(app.drive.chooser())
                 }
                 PlaceRow(GI.cloud, Color(0xFF8A4FD8), "OneDrive, Dropbox, Box, pCloud, MEGA, S3", "Coming in the next phase") { toast("These arrive in Phase 2") }
             }

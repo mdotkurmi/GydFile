@@ -5,8 +5,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+import java.util.Properties
+
+// Signing settings come from the environment (GitHub builds) or, for Android Studio builds,
+// from local.properties in the project folder (never committed).
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun setting(k: String): String? =
+    System.getenv(k)?.takeIf { it.isNotEmpty() } ?: localProps.getProperty(k)?.takeIf { it.isNotEmpty() }
+
 val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-val keystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")
+val keystore: String? = setting("ANDROID_KEYSTORE_FILE")
 
 android {
     namespace = "com.gydlab.gydfile"
@@ -24,13 +35,17 @@ android {
         create("release") {
             if (keystore != null) {
                 storeFile = file(keystore)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = setting("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = setting("ANDROID_KEY_ALIAS")
+                keyPassword = setting("ANDROID_KEY_PASSWORD")
             }
         }
     }
     buildTypes {
+        // Debug builds use the same key, so Google sign-in works in them too.
+        debug {
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
