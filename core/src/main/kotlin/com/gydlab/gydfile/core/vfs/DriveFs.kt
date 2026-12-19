@@ -31,7 +31,7 @@ class DriveFs(
     override val id: String,
     override val title: String,
     private val token: suspend () -> String,
-) : Vfs {
+) : Vfs, Linkable {
     override val kind = FsKind.GOOGLE_DRIVE
     override val root = "root"
 
@@ -126,6 +126,15 @@ class DriveFs(
                 }
             }
         }
+    }
+
+    /** Lets anyone with the link view the file. Google allows an end date only on work accounts, so this link lasts until it's turned off. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val body = """{"role":"reader","type":"anyone"}""".toRequestBody("application/json".toMediaType())
+        sendJson(req("$api/files/$path/permissions?supportsAllDrives=true").post(body), "Sharing on Google Drive")
+        val o = sendJson(req("$api/files/$path?fields=webViewLink,webContentLink&supportsAllDrives=true").get(), "Reading the link")
+        val url = o["webViewLink"]?.jsonPrimitive?.content ?: o["webContentLink"]?.jsonPrimitive?.content ?: throw IOException("Google Drive gave no link")
+        return ShareLink(url, null, "Google Drive links last until you stop sharing the file in Drive")
     }
 
     private suspend fun sendJson(builder: Request.Builder, what: String): JsonObject = withContext(Dispatchers.IO) {

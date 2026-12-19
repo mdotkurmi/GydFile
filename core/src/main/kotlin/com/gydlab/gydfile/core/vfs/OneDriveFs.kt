@@ -21,7 +21,7 @@ import java.io.RandomAccessFile
 import java.time.Instant
 
 /** OneDrive and SharePoint through Microsoft Graph. Paths are item ids; the top is "root". */
-class OneDriveFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs {
+class OneDriveFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs, Linkable {
     override val kind = FsKind.ONEDRIVE
     override val root = "root"
     private val api = CloudApi(token)
@@ -106,6 +106,17 @@ class OneDriveFs(override val id: String, override val title: String, token: sus
         if (path == root) return null
         val p = api.get("$g/items/$path?\$select=parentReference", "Reading OneDrive")["parentReference"]?.jsonObject ?: return null
         return if (p["path"]?.jsonPrimitive?.content?.endsWith("root:") == true) root else p["id"]?.jsonPrimitive?.content
+    }
+
+    /** Work accounts accept an end date; personal OneDrive links last until removed. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val until = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + validSeconds * 1000).toString()
+        val (code, o) = api.post("$g/items/$path/createLink", """{"type":"view","scope":"anonymous","expirationDateTime":"$until"}""", "Making a OneDrive link", setOf(400, 403))
+        val link = o?.get("link")?.jsonObject?.get("webUrl")?.jsonPrimitive?.content
+        if (code in 200..299 && link != null) return ShareLink(link, System.currentTimeMillis() + validSeconds * 1000)
+        val o2 = api.post("$g/items/$path/createLink", """{"type":"view","scope":"anonymous"}""", "Making a OneDrive link").second
+        val url = o2?.get("link")?.jsonObject?.get("webUrl")?.jsonPrimitive?.content ?: throw IOException("OneDrive gave no link")
+        return ShareLink(url, null, "This OneDrive account doesn't allow an end date")
     }
 
     companion object {
