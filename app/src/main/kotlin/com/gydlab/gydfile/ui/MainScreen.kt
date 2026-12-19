@@ -45,6 +45,7 @@ import com.gydlab.gydfile.GydFileApp
 import com.gydlab.gydfile.ui.icons.GI
 import com.gydlab.gydfile.ui.icons.GIcon
 import com.gydlab.gydfile.ui.icons.IconTile
+import com.gydlab.gydfile.ui.screens.*
 import com.gydlab.gydfile.ui.screens.ActivityScreen
 import com.gydlab.gydfile.ui.screens.AdvisorScreen
 import com.gydlab.gydfile.ui.screens.ArchiveScreen
@@ -88,6 +89,12 @@ fun MainScreen(open: String?) {
         when (open) {
             "activity" -> nav.tab(Screen.Activity)
             "downloads" -> nav.go(Screen.Downloads)
+            "connections" -> if (nav.current != Screen.Connections) nav.go(Screen.Connections)
+        }
+    }
+    LaunchedEffect(Unit) {
+        GydFileApp.app.clouds.results.collect { r ->
+            r.onSuccess { toast("Connected ${it.title}") }.onFailure { toast("Sign-in didn't finish: ${it.message}") }
         }
     }
     BackHandler(enabled = nav.stack.size > 1 || files.canGoUp()) {
@@ -126,6 +133,15 @@ fun MainScreen(open: String?) {
                 is Screen.View -> ViewerScreen(nav, s)
                 is Screen.Archive -> ArchiveScreen(nav, s)
                 is Screen.NoApp -> NoAppScreen(nav, s)
+                Screen.FreeSpace -> FreeSpaceScreen(nav)
+                Screen.Similar -> SimilarScreen(nav)
+                Screen.GooglePhotos -> GooglePhotosScreen(nav)
+                is Screen.PlacePhotos -> PlacePhotosScreen(nav, s)
+                Screen.Flows -> FlowsScreen(nav)
+                is Screen.FlowEdit -> FlowEditScreen(nav, s)
+                Screen.Vault -> VaultScreen(nav)
+                Screen.Apps -> AppsScreen(nav)
+                is Screen.Editor -> EditorScreen(nav, s)
             }
         }
     }

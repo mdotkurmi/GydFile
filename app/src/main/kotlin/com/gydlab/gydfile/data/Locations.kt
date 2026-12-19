@@ -5,7 +5,12 @@ import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import com.gydlab.gydfile.core.journal.FsResolver
+import com.gydlab.gydfile.core.vfs.BoxFs
 import com.gydlab.gydfile.core.vfs.DriveFs
+import com.gydlab.gydfile.core.vfs.DropboxFs
+import com.gydlab.gydfile.core.vfs.OneDriveFs
+import com.gydlab.gydfile.core.vfs.PCloudFs
+import com.gydlab.gydfile.core.vfs.S3Fs
 import com.gydlab.gydfile.core.vfs.FsKind
 import com.gydlab.gydfile.core.vfs.FtpFs
 import com.gydlab.gydfile.core.vfs.LocalFs
@@ -17,7 +22,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** Every place GydFile can open: phone storage, SD cards and USB drives, and saved connections. */
-class Locations(private val context: Context, private val store: ConnectionStore, private val drive: DriveAuth) {
+class Locations(private val context: Context, private val store: ConnectionStore, private val drive: DriveAuth, private val clouds: CloudAuth) {
     val internal = LocalFs(Environment.getExternalStorageDirectory().absolutePath, "local", "Internal storage")
     private val open = ConcurrentHashMap<String, Vfs>()
 
@@ -54,6 +59,11 @@ class Locations(private val context: Context, private val store: ConnectionStore
                 SecretBox.open(c.sealedSecret), c.secure, c.path.ifBlank { "/" })
             FsKind.WEBDAV -> WebDavFs(c.id, c.title, c.host, c.user, SecretBox.open(c.sealedSecret))
             FsKind.GOOGLE_DRIVE -> DriveFs(c.id, c.title) { drive.token(c.account) }
+            FsKind.ONEDRIVE -> OneDriveFs(c.id, c.title) { clouds.token(store.get(c.id) ?: c) }
+            FsKind.DROPBOX -> DropboxFs(c.id, c.title) { clouds.token(store.get(c.id) ?: c) }
+            FsKind.BOX -> BoxFs(c.id, c.title) { clouds.token(store.get(c.id) ?: c) }
+            FsKind.PCLOUD -> PCloudFs(c.id, c.title, c.host.ifBlank { "api.pcloud.com" }) { clouds.token(store.get(c.id) ?: c) }
+            FsKind.S3 -> S3Fs(c.id, c.title, c.host, c.share, c.region.ifBlank { "us-east-1" }, c.user, SecretBox.open(c.sealedSecret))
             FsKind.LOCAL -> LocalFs(c.path, c.id, c.title)
         }
     }

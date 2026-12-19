@@ -99,6 +99,8 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
             IconButton(onClick = {
                 scope.task("Couldn't open") { val f = app.materializer.local(fs, current); withContext(Dispatchers.Main) { app.openWith.openOutside(f) } }
             }) { GIcon(GI.move) }
+            if (FileTypes.of(current.name).viewer == Viewer.IMAGE && FileTypes.extensionOf(current.name) in setOf("jpg", "jpeg", "png", "webp", "heic", "bmp"))
+                IconButton(onClick = { nav.go(Screen.Editor(fs.id, current)) }) { GIcon(GI.pen) }
             IconButton(onClick = { info = true }) { GIcon(GI.info) }
         }
         val local by produceState<File?>(null, current) { value = runCatching { withContext(Dispatchers.IO) { app.materializer.local(fs, current) } }.getOrNull() }

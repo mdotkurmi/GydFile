@@ -38,7 +38,7 @@ class DriveFs(
     private val api = "https://www.googleapis.com/drive/v3"
     private val upload = "https://www.googleapis.com/upload/drive/v3"
     private val json = Json { ignoreUnknownKeys = true }
-    private val fields = "id,name,mimeType,size,modifiedTime,parents"
+    private val fields = "id,name,mimeType,size,modifiedTime,parents,md5Checksum"
     private val folderMime = "application/vnd.google-apps.folder"
 
     /** Google Docs, Sheets and Slides have no file of their own; they are saved as Office files. */
@@ -62,6 +62,7 @@ class DriveFs(
             size = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
             modified = o["modifiedTime"]?.jsonPrimitive?.content?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
             mime = mime,
+            md5 = o["md5Checksum"]?.jsonPrimitive?.content,
         )
     }
 

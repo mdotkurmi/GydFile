@@ -17,7 +17,15 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = run
-        versionName = "0.1.$run"
+        versionName = "0.2.$run"
+        // Sign-in app IDs for the clouds. Set them as repository secrets, or type them in the app.
+        fun env(name: String) = "\"" + (System.getenv(name) ?: "").replace("\"", "") + "\""
+        buildConfigField("String", "ONEDRIVE_ID", env("GYDFILE_ONEDRIVE_ID"))
+        buildConfigField("String", "DROPBOX_KEY", env("GYDFILE_DROPBOX_KEY"))
+        buildConfigField("String", "BOX_ID", env("GYDFILE_BOX_ID"))
+        buildConfigField("String", "BOX_SECRET", env("GYDFILE_BOX_SECRET"))
+        buildConfigField("String", "PCLOUD_ID", env("GYDFILE_PCLOUD_ID"))
+        buildConfigField("String", "PCLOUD_SECRET", env("GYDFILE_PCLOUD_SECRET"))
     }
 
     signingConfigs {
@@ -36,7 +44,7 @@ android {
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -80,4 +88,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 }

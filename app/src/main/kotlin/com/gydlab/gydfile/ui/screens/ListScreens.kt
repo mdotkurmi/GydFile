@@ -1,5 +1,13 @@
 package com.gydlab.gydfile.ui.screens
 
+import androidx.compose.runtime.collectAsState
+
+import androidx.compose.material3.AssistChip
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -169,6 +177,14 @@ fun PhotosScreen(nav: Nav) {
     val month = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
         Bar("Photos")
+        val saved by app.connections.all.collectAsState()
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip(onClick = { nav.go(Screen.GooglePhotos) }, label = { Text("Google Photos") })
+            AssistChip(onClick = { nav.go(Screen.Similar) }, label = { Text("Similar photos") })
+            saved.filter { it.kind != com.gydlab.gydfile.core.vfs.FsKind.LOCAL }.forEach { c ->
+                AssistChip(onClick = { nav.go(Screen.PlacePhotos(c.id)) }, label = { Text(c.title, maxLines = 1) })
+            }
+        }
         val l = list
         when {
             l == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -178,7 +194,7 @@ fun PhotosScreen(nav: Nav) {
                 LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("${l.size} photos and videos on this phone. Clouds and other Google accounts join this timeline in the next phase.",
+                        Text("${l.size} photos and videos on this phone. Tap a place above to see the photos kept there.",
                             color = LocalGyd.current.muted, fontSize = 12.5.sp, modifier = Modifier.padding(4.dp))
                     }
                     groups.forEach { (m, items) ->
