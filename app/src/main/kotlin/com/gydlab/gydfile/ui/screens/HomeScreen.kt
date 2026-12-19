@@ -80,9 +80,11 @@ fun HomeScreen(nav: Nav, files: FilesState) {
             app.settings.recordUsage(s.used)
             space = s
             forecast = Forecast.daysUntilFull(app.settings.usage(), s.total)
-            recent = app.media.recent(8)
         }
     }
+    val indexed by app.index.files.collectAsState()
+    LaunchedEffect(Unit) { app.index.refresh() }
+    LaunchedEffect(indexed) { indexed?.let { recent = com.gydlab.gydfile.data.MediaIndex.recent(it, 8) } }
 
     Column(Modifier.fillMaxSize()) {
         Bar("GydFile") {

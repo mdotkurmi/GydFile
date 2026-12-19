@@ -97,22 +97,26 @@ fun PlaceThumb(fs: Vfs, e: VEntry, modifier: Modifier = Modifier) {
     }
 }
 
+/** Lists of each place's photos, kept while the app is open, so going back shows them at once. */
+object PlaceCache { val lists = java.util.concurrent.ConcurrentHashMap<String, List<VEntry>>() }
+
 /** Every photo and video in one cloud or server, newest first. */
 @Composable
 fun PlacePhotosScreen(nav: Nav, s: Screen.PlacePhotos) {
     val app = GydFileApp.app
     val fs = remember { app.locations.get(s.fsId) }
     var count by remember { mutableStateOf(0) }
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
+    var list by remember { mutableStateOf(PlaceCache.lists[s.fsId]) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(s.fsId) {
         if (fs == null) return@LaunchedEffect
         val media = extsOf(Family.IMAGE, Family.VIDEO)
-        list = runCatching {
+        val fresh = runCatching {
             withContext(Dispatchers.IO) {
                 BackupMatcher.index(fs, fs.root, limit = 20_000) { count = it }.filter { FileTypes.extensionOf(it.name) in media }.sortedByDescending { it.modified }
             }
-        }.onFailure { error = it.message }.getOrNull()
+        }.onFailure { if (list == null) error = it.message }.getOrNull()
+        if (fresh != null) { list = fresh; PlaceCache.lists[s.fsId] = fresh }
     }
     Column(Modifier.fillMaxSize()) {
         Bar(fs?.title ?: "Photos", onBack = { nav.back() })
@@ -151,7 +155,9 @@ fun SimilarScreen(nav: Nav) {
         sets = withContext(Dispatchers.Default) {
             val photos = app.media.byExtensions(setOf("jpg", "jpeg", "png", "heic", "webp"), 4000)
             total = photos.size
-            val prints = photos.mapNotNull { e -> runCatching { printOf(e) }.getOrNull().also { done++ } }
+            // Fingerprints are remembered per photo, so only new photos are read again.
+            val prints = photos.mapNotNull { e -> runCatching { com.gydlab.gydfile.data.PhotoMemos.print(e) }.getOrNull().also { done++ } }
+            com.gydlab.gydfile.data.PhotoMemos.prints.save(keep = photos.map { it.path }.toHashSet())
             SimilarPhotos.group(prints)
         }
         sets?.forEach { s -> s.photos.filter { it != s.best }.forEach { remove.add(it.path) } }
@@ -211,24 +217,6 @@ fun SimilarScreen(nav: Nav) {
     }
 }
 
-/** Fingerprint of a phone photo from a small decoded copy. */
-private fun printOf(e: VEntry): PhotoPrint? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(e.path, bounds)
-    if (bounds.outWidth <= 0) return null
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 96 && bounds.outHeight / (sample * 2) >= 96) sample *= 2
-    val bmp = BitmapFactory.decodeFile(e.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    fun gray(b: Bitmap): IntArray = IntArray(b.width * b.height).also { px ->
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        for (i in px.indices) { val c = px[i]; px[i] = ((c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114) / 1000 }
-    }
-    val tiny = Bitmap.createScaledBitmap(bmp, 9, 8, true)
-    val mid = Bitmap.createScaledBitmap(bmp, 64, 64, true)
-    val print = PhotoPrint(e.path, SimilarPhotos.dHash(gray(tiny)), bounds.outWidth, bounds.outHeight, e.size, SimilarPhotos.sharpness(gray(mid), 64, 64))
-    bmp.recycle(); tiny.recycle(); mid.recycle()
-    return print
-}
 
 /**
  * Google Photos: pick photos in Google's own picker, then copy them to another Google account or

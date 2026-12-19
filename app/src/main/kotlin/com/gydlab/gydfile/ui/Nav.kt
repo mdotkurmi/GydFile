@@ -41,6 +41,9 @@ sealed interface Screen {
     data object Root : Screen
     data object CrossDups : Screen
     data object ScreenSort : Screen
+    data class PdfEdit(val fsId: String, val entry: VEntry) : Screen
+    data class OfficeEdit(val fsId: String, val entry: VEntry) : Screen
+    data object Certificates : Screen
 }
 
 val tabs = listOf(Screen.Home, Screen.Files, Screen.Photos, Screen.Insights, Screen.Activity)

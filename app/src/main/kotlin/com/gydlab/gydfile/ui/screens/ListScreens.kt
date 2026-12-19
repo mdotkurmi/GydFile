@@ -84,8 +84,9 @@ import java.util.Locale
 fun CategoryScreen(nav: Nav, s: Screen.Category) {
     val app = GydFileApp.app
     val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
-    LaunchedEffect(s) { list = withContext(Dispatchers.IO) { app.media.byExtensions(s.extensions) } }
+    val all by app.index.files.collectAsState()
+    LaunchedEffect(s) { app.index.refresh() }
+    val list = remember(all, s) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, s.extensions) } }
     Column(Modifier.fillMaxSize()) {
         Bar(s.title, onBack = { nav.back() })
         val l = list
@@ -150,7 +151,7 @@ fun SearchScreen(nav: Nav) {
     LaunchedEffect(q) {
         if (q.length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(250)
-        results = withContext(Dispatchers.IO) { app.media.search(q) }
+        results = withContext(Dispatchers.Default) { app.index.refresh(); com.gydlab.gydfile.data.MediaIndex.search(app.index.files.value.orEmpty(), q) }
     }
     Column(Modifier.fillMaxSize()) {
         Bar("Search", onBack = { nav.back() })
@@ -172,8 +173,9 @@ fun SearchScreen(nav: Nav) {
 @Composable
 fun PhotosScreen(nav: Nav) {
     val app = GydFileApp.app
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
-    LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { app.media.byExtensions(extsOf(Family.IMAGE, Family.VIDEO) - setOf("srt", "cr3", "nef"), 5000) } }
+    val all by app.index.files.collectAsState()
+    LaunchedEffect(Unit) { app.index.refresh() }
+    val list = remember(all) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, extsOf(Family.IMAGE, Family.VIDEO) - setOf("srt", "cr3", "nef")) } }
     val month = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
         Bar("Photos")

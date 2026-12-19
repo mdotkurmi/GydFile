@@ -48,6 +48,8 @@ class GydFileApp : Application(), ImageLoaderFactory {
     lateinit var media: MediaQueries; private set
     lateinit var materializer: Materializer; private set
     lateinit var flows: FlowStore; private set
+    lateinit var index: com.gydlab.gydfile.data.MediaIndex; private set
+    lateinit var certs: com.gydlab.gydfile.data.CertStore; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +73,8 @@ class GydFileApp : Application(), ImageLoaderFactory {
         media = MediaQueries(this)
         materializer = Materializer(this)
         flows = FlowStore(File(data, "flows.json"))
+        index = com.gydlab.gydfile.data.MediaIndex(this)
+        certs = com.gydlab.gydfile.data.CertStore(File(data, "certs"))
 
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_TRANSFERS, "Copies and moves", NotificationManager.IMPORTANCE_LOW))
@@ -78,6 +82,9 @@ class GydFileApp : Application(), ImageLoaderFactory {
 
         DownloadWatch.schedule(this)
         FlowWorker.schedule(this)
+        if (settings.backgroundChecks) com.gydlab.gydfile.work.InsightWorker.schedule(this)
+        // The PDF editor's fonts and glyph lists.
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this)
         scope.launch { runCatching { bin.purgeOld(); journal.prune() } }
     }
 
