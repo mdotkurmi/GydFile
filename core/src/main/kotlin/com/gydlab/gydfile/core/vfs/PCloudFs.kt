@@ -22,7 +22,7 @@ import java.util.Locale
  * pCloud. Paths are pCloud paths such as "/Photos/a.jpg"; the top is "/". Accounts live in the
  * US or the EU, and [host] is the one pCloud named at sign-in (api.pcloud.com or eapi.pcloud.com).
  */
-class PCloudFs(override val id: String, override val title: String, private val host: String, token: suspend () -> String) : Vfs {
+class PCloudFs(override val id: String, override val title: String, private val host: String, token: suspend () -> String) : Vfs, Linkable {
     override val kind = FsKind.PCLOUD
     override val root = "/"
     private val api = CloudApi(token)
@@ -107,6 +107,17 @@ class PCloudFs(override val id: String, override val title: String, private val 
     }
 
     override suspend fun parentOf(path: String): String? = VPaths.parent(path)
+
+    /** pCloud takes an end date on its links; free accounts may be refused one, so a plain link is the fallback. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val until = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + validSeconds * 1000).toString().substringBefore('.').replace('T', ' ')
+        val dated = api.get(url("getfilepublink", "path" to path, "expire" to until), "Making a pCloud link")
+        val ok = dated["result"]?.jsonPrimitive?.content == "0"
+        val o = if (ok) dated else api.get(url("getfilepublink", "path" to path), "Making a pCloud link")
+        if (o["result"]?.jsonPrimitive?.content != "0") throw IOException("pCloud didn't make a link: ${o["error"]?.jsonPrimitive?.content ?: ""}")
+        val link = o["link"]?.jsonPrimitive?.content ?: throw IOException("pCloud gave no link")
+        return if (ok) ShareLink(link, System.currentTimeMillis() + validSeconds * 1000) else ShareLink(link, null, "pCloud didn't accept an end date for this account")
+    }
 
     companion object {
         fun config(clientId: String, secret: String, redirect: String) = OAuthConfig(

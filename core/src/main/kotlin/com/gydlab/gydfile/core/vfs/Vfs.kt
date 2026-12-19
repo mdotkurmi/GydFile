@@ -21,7 +21,7 @@ data class Space(val total: Long, val free: Long) {
     val used: Long get() = total - free
 }
 
-enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE, ONEDRIVE, DROPBOX, BOX, PCLOUD, S3, ROOT }
+enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE, ONEDRIVE, DROPBOX, BOX, PCLOUD, S3, ROOT, MEGA }
 
 /**
  * A place that holds files: phone storage, a NAS, a server or a cloud.
