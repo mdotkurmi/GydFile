@@ -27,6 +27,8 @@ fun CoroutineScope.task(failText: String = "That didn't work", block: suspend ()
 fun openEntry(nav: Nav, scope: CoroutineScope, fs: Vfs, e: VEntry, siblings: List<VEntry> = emptyList()) {
     val t = FileTypes.of(e.name)
     when {
+        com.gydlab.gydfile.core.eng.Gerber.isGerberLike(e.name) -> nav.go(Screen.Pcb(fs.id, e))
+        com.gydlab.gydfile.ui.screens.looksLikeBom(e.name) -> nav.go(Screen.Bom(fs.id, e))
         t.viewer == Viewer.ARCHIVE && t.family != com.gydlab.gydfile.core.types.Family.APP -> nav.go(Screen.Archive(fs.id, e))
         t.viewer != Viewer.NONE && t.viewer != Viewer.HEX -> nav.go(Screen.View(fs.id, e, siblings.filter { !it.isDir }))
         else -> when (GydFileApp.app.openWith.forName(e.name)) {
@@ -76,4 +78,5 @@ val Vfs.kindName: String
         FsKind.BOX -> "Box"
         FsKind.PCLOUD -> "pCloud"
         FsKind.S3 -> "S3 storage"
+        FsKind.ROOT -> "Root"
     }

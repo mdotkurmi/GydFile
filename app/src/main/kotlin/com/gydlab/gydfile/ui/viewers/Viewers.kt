@@ -219,9 +219,11 @@ private fun TextView(f: File) {
         }
     }
     val t = text ?: return Loading()
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val styled = remember(t, dark) { com.gydlab.gydfile.ui.screens.highlighted(t, f.name, dark) }
     SelectionContainer {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp)) {
-            Text(t, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
+            Text(styled, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
         }
     }
 }

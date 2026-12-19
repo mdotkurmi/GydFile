@@ -242,6 +242,8 @@ fun ArchiveScreen(nav: Nav, s: Screen.Archive) {
                         }
                     }
                 }
+                if (s.entry.name.lowercase().endsWith(".zip") && list.count { com.gydlab.gydfile.core.eng.Gerber.isGerberLike(it.name.substringAfterLast('/')) } >= 2)
+                    androidx.compose.material3.Button(onClick = { nav.go(Screen.Pcb(s.fsId, s.entry)) }, modifier = Modifier.padding(start = 14.dp, top = 8.dp)) { Text("View the PCB") }
                 LazyColumn(Modifier.weight(1f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(list, key = { it.name }) { a ->
                         val sel = a.name in picked

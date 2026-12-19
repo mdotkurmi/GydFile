@@ -155,6 +155,8 @@ fun HomeScreen(nav: Nav, files: FilesState) {
                 PlaceRow(GI.lock, Color(0xFF5B6478), "Vault", "Files encrypted with your PIN") { nav.go(Screen.Vault) }
                 PlaceRow(GI.shield, Color(0xFF2F9E44), "Free space safely", "Remove phone files that are already backed up") { nav.go(Screen.FreeSpace) }
                 PlaceRow(GI.apk, Color(0xFF2B8A3E), "Apps", "Space per app and unused apps") { nav.go(Screen.Apps) }
+                PlaceRow(GI.wifi, Color(0xFF0B9B8A), "Share on Wi-Fi", "Open a folder from a browser or FTP app on another device") { nav.go(Screen.Share) }
+                PlaceRow(GI.shield, Color(0xFFC4501D), "Root mode", "Android/data and system folders, on rooted phones") { nav.go(Screen.Root) }
             }
             Section("Locations", "Add") { nav.go(Screen.Connections) }
             Block {
