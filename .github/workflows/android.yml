@@ -1,0 +1,86 @@
+# Builds GydFile for Android and tests its core engine.
+# On main it publishes the app as a GitHub release: download link on a phone (always the newest):
+#   https://github.com/<owner>/<repo>/releases/latest/download/GydFile.apk
+# A pull request publishes a test build as the "preview" pre-release, so it can be installed from a phone too.
+#
+# Optional secrets (Settings > Secrets and variables > Actions): ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Without them the app is signed with a throw-away key, so each new
+# build has to be uninstalled before the next is installed.
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Test the core engine
+        run: gradle --no-daemon :core:test
+
+      - name: Signing key
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the app
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk GydFile.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      # The account's artifact storage can be full; a full store must not stop the release.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: GydFile-apk
+          path: GydFile.apk
+          retention-days: 3
+
+      - name: Publish the preview build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete preview --yes --cleanup-tag 2>/dev/null || true
+          gh release create preview GydFile.apk --prerelease --target "${{ github.event.pull_request.head.sha }}" \
+            --title "GydFile preview (pull request #${{ github.event.pull_request.number }})" \
+            --notes "Test build of pull request #${{ github.event.pull_request.number }}, from ${GITHUB_SHA::7}. On an Android phone: download GydFile.apk and open it (allow installing from this source when Android asks)."
+
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          signed=$([ -n "$KEYSTORE_B64" ] && echo "the GydFile key" || echo "a throw-away key: uninstall the old version first")
+          gh release create "v0.1.${GITHUB_RUN_NUMBER}" GydFile.apk --latest \
+            --title "GydFile 0.1.${GITHUB_RUN_NUMBER}" \
+            --notes "Install on an Android phone: open this page on the phone, download GydFile.apk and open it (allow installing from this source when Android asks). Signed with ${signed}. Built from ${GITHUB_SHA::7}."
