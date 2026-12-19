@@ -11,6 +11,8 @@ data class VEntry(
     val size: Long,
     val modified: Long,
     val mime: String? = null,
+    /** MD5 of the content when the location reports it (Google Drive, S3), for matching copies without reading them. */
+    val md5: String? = null,
 ) {
     val hidden: Boolean get() = name.startsWith(".")
 }
@@ -19,7 +21,7 @@ data class Space(val total: Long, val free: Long) {
     val used: Long get() = total - free
 }
 
-enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE }
+enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE, ONEDRIVE, DROPBOX, BOX, PCLOUD, S3 }
 
 /**
  * A place that holds files: phone storage, a NAS, a server or a cloud.
