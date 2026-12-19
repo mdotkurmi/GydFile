@@ -89,6 +89,11 @@
             android:foregroundServiceType="dataSync" />
 
         <!-- Lets the Shizuku app hand GydFile its access to locked folders, without root. -->
+        <!-- Ask Google Play services to fetch the picture-check models when GydFile is installed. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ica,ocr" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

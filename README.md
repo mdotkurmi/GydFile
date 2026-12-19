@@ -75,7 +75,7 @@ The design and the full feature plan were agreed before this code was written.
 - **Sort screenshots and documents:** finds screenshots, camera photos of screens and pictures of documents
   in DCIM and Pictures, and moves the ones you tick into Pictures/Screenshots, Pictures/Photos of screens and
   Pictures/Documents (undo from Activity). Pictures are checked on the phone with Google ML Kit's image labels and
-  text reader; nothing is uploaded.
+  text reader, which Google Play services downloads once; the pictures aren't uploaded.
 
 ## Install on a phone
 

@@ -94,9 +94,10 @@ fun ScreenSortScreen(nav: Nav) {
     var progress by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<List<PicVerdict>?>(null) }
     val picked = remember { mutableStateListOf<String>() }
+    var checksMissing by remember { mutableStateOf(false) }
 
     fun scan() {
-        found = null; picked.clear()
+        found = null; picked.clear(); checksMissing = false
         scope.task("Couldn't finish sorting") {
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.4f).build())
             val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -121,10 +122,12 @@ fun ScreenSortScreen(nav: Nav) {
                         val bmp = small(f) ?: return@forEachIndexed
                         try {
                             val img = InputImage.fromBitmap(bmp, 0)
-                            val labels = labeler.process(img).await().associate { it.text to it.confidence }
-                            val text = reader.process(img).await()
-                            val lines = text.textBlocks.sumOf { it.lines.size }
-                            verdict = ScreenSorter.judge(info, screens, labels, text.text.count { !it.isWhitespace() }, lines)
+                            val labels = runCatching { labeler.process(img).await().associate { it.text to it.confidence } }.onFailure { checksMissing = true }.getOrNull()
+                            val text = runCatching { reader.process(img).await() }.onFailure { checksMissing = true }.getOrNull()
+                            if (labels != null || text != null) {
+                                val lines = text?.textBlocks?.sumOf { it.lines.size } ?: 0
+                                verdict = ScreenSorter.judge(info, screens, labels.orEmpty(), text?.text?.count { !it.isWhitespace() } ?: 0, lines)
+                            }
                         } finally { bmp.recycle() }
                     }
                     if (verdict.kind != PicKind.PHOTO) out += verdict
@@ -171,6 +174,8 @@ fun ScreenSortScreen(nav: Nav) {
                 }
                 Button(enabled = progress == null, onClick = { scan() }) { Text(if (found == null) "Look through my pictures" else "Look again") }
                 progress?.let { Spacer(Modifier.height(6.dp)); Text(it, color = g.muted, fontSize = 12.5.sp); LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
+                if (checksMissing) Text("Google Play services is still getting the picture checks ready, so photos of screens and documents may be missed. Try again in a few minutes on Wi-Fi.",
+                    color = g.warn, fontSize = 12.5.sp)
             }
             found?.let { list ->
                 item {

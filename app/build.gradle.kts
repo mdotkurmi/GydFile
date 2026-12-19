@@ -18,6 +18,7 @@ android {
         targetSdk = 35
         versionCode = run
         versionName = "0.2.$run"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Sign-in app IDs for the clouds. Set them as repository secrets, or type them in the app.
         fun env(name: String) = "\"" + (System.getenv(name) ?: "").replace("\"", "") + "\""
         buildConfigField("String", "ONEDRIVE_ID", env("GYDFILE_ONEDRIVE_ID"))
@@ -92,7 +93,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     // On-phone picture checks for sorting screenshots, photos of screens and documents (no upload).
-    implementation("com.google.mlkit:image-labeling:17.0.9")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+    // The Google Play services versions: the models come with Play services, so the app stays small.
+    implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }
