@@ -72,6 +72,10 @@ The design and the full feature plan were agreed before this code was written.
   Two-step sign-in isn't supported yet.
 - **Shizuku:** opens Android/data and Android/obb without root, through the Shizuku app.
 - **Share links for Box and pCloud**, ending after a set time where the plan allows.
+- **Sort screenshots and documents:** finds screenshots, camera photos of screens and pictures of documents
+  in DCIM and Pictures, and moves the ones you tick into Pictures/Screenshots, Pictures/Photos of screens and
+  Pictures/Documents (undo from Activity). Pictures are checked on the phone with Google ML Kit's image labels and
+  text reader; nothing is uploaded.
 
 ## Install on a phone
 

@@ -149,6 +149,7 @@ fun MainScreen(open: String?) {
                 is Screen.ServerTools -> ServerToolsScreen(nav, s)
                 Screen.Root -> RootScreen(nav, files)
                 Screen.CrossDups -> CrossDupScreen(nav)
+                Screen.ScreenSort -> ScreenSortScreen(nav)
             }
         }
     }

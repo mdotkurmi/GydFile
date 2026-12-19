@@ -91,5 +91,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.zxing:core:3.5.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
+    // On-phone picture checks for sorting screenshots, photos of screens and documents (no upload).
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }
