@@ -31,14 +31,14 @@ class DriveFs(
     override val id: String,
     override val title: String,
     private val token: suspend () -> String,
-) : Vfs {
+) : Vfs, Linkable {
     override val kind = FsKind.GOOGLE_DRIVE
     override val root = "root"
 
     private val api = "https://www.googleapis.com/drive/v3"
     private val upload = "https://www.googleapis.com/upload/drive/v3"
     private val json = Json { ignoreUnknownKeys = true }
-    private val fields = "id,name,mimeType,size,modifiedTime,parents"
+    private val fields = "id,name,mimeType,size,modifiedTime,parents,md5Checksum"
     private val folderMime = "application/vnd.google-apps.folder"
 
     /** Google Docs, Sheets and Slides have no file of their own; they are saved as Office files. */
@@ -62,6 +62,7 @@ class DriveFs(
             size = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
             modified = o["modifiedTime"]?.jsonPrimitive?.content?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
             mime = mime,
+            md5 = o["md5Checksum"]?.jsonPrimitive?.content,
         )
     }
 
@@ -125,6 +126,15 @@ class DriveFs(
                 }
             }
         }
+    }
+
+    /** Lets anyone with the link view the file. Google allows an end date only on work accounts, so this link lasts until it's turned off. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        val body = """{"role":"reader","type":"anyone"}""".toRequestBody("application/json".toMediaType())
+        sendJson(req("$api/files/$path/permissions?supportsAllDrives=true").post(body), "Sharing on Google Drive")
+        val o = sendJson(req("$api/files/$path?fields=webViewLink,webContentLink&supportsAllDrives=true").get(), "Reading the link")
+        val url = o["webViewLink"]?.jsonPrimitive?.content ?: o["webContentLink"]?.jsonPrimitive?.content ?: throw IOException("Google Drive gave no link")
+        return ShareLink(url, null, "Google Drive links last until you stop sharing the file in Drive")
     }
 
     private suspend fun sendJson(builder: Request.Builder, what: String): JsonObject = withContext(Dispatchers.IO) {

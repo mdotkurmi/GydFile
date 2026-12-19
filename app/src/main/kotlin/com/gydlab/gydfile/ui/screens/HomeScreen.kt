@@ -80,9 +80,11 @@ fun HomeScreen(nav: Nav, files: FilesState) {
             app.settings.recordUsage(s.used)
             space = s
             forecast = Forecast.daysUntilFull(app.settings.usage(), s.total)
-            recent = app.media.recent(8)
         }
     }
+    val indexed by app.index.files.collectAsState()
+    LaunchedEffect(Unit) { app.index.refresh() }
+    LaunchedEffect(indexed) { indexed?.let { recent = com.gydlab.gydfile.data.MediaIndex.recent(it, 8) } }
 
     Column(Modifier.fillMaxSize()) {
         Bar("GydFile") {
@@ -148,6 +150,15 @@ fun HomeScreen(nav: Nav, files: FilesState) {
                         }
                     }
                 }
+            }
+            Section("Tools")
+            Block {
+                PlaceRow(GI.refresh, Color(0xFF1C5FD6), "Flows", "Copy, move, rename and sync new files by themselves") { nav.go(Screen.Flows) }
+                PlaceRow(GI.lock, Color(0xFF5B6478), "Vault", "Files encrypted with your PIN") { nav.go(Screen.Vault) }
+                PlaceRow(GI.shield, Color(0xFF2F9E44), "Free space safely", "Remove phone files that are already backed up") { nav.go(Screen.FreeSpace) }
+                PlaceRow(GI.apk, Color(0xFF2B8A3E), "Apps", "Space per app and unused apps") { nav.go(Screen.Apps) }
+                PlaceRow(GI.wifi, Color(0xFF0B9B8A), "Share on Wi-Fi", "Open a folder from a browser or FTP app on another device") { nav.go(Screen.Share) }
+                PlaceRow(GI.shield, Color(0xFFC4501D), "Locked folders", "Android/data and Android/obb, with Shizuku or root") { nav.go(Screen.Root) }
             }
             Section("Locations", "Add") { nav.go(Screen.Connections) }
             Block {

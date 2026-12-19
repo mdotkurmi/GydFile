@@ -64,6 +64,23 @@ class SftpFs(
         }
     }
 
+    /** Runs a command on the server, for copies that stay on the server. Returns the exit code and output. */
+    suspend fun exec(command: String, onLine: (String) -> Unit = {}): Pair<Int, String> {
+        client()
+        val c = ssh ?: throw java.io.IOException("Not connected")
+        return withContext(Dispatchers.IO) {
+            c.startSession().use { session ->
+                val cmd = session.exec(command)
+                val out = StringBuilder()
+                val err = cmd.errorStream.bufferedReader()
+                cmd.inputStream.bufferedReader().forEachLine { onLine(it); if (out.length < 200_000) out.append(it).append('\n') }
+                val errText = err.readText()
+                cmd.join(10, java.util.concurrent.TimeUnit.MINUTES)
+                (cmd.exitStatus ?: -1) to (out.toString() + errText)
+            }
+        }
+    }
+
     override suspend fun list(dir: String): List<VEntry> {
         val s = client()
         return withContext(Dispatchers.IO) {

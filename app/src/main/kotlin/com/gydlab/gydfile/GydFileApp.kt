@@ -10,6 +10,7 @@ import com.gydlab.gydfile.core.journal.Journal
 import com.gydlab.gydfile.core.journal.RecycleBin
 import com.gydlab.gydfile.core.journal.Undoer
 import com.gydlab.gydfile.core.sort.DownloadSorter
+import com.gydlab.gydfile.data.CloudAuth
 import com.gydlab.gydfile.data.ConnectionStore
 import com.gydlab.gydfile.data.DriveAuth
 import com.gydlab.gydfile.data.Locations
@@ -19,6 +20,8 @@ import com.gydlab.gydfile.data.OpenWith
 import com.gydlab.gydfile.data.Settings
 import com.gydlab.gydfile.data.TransferManager
 import com.gydlab.gydfile.work.DownloadWatch
+import com.gydlab.gydfile.work.FlowWorker
+import com.gydlab.gydfile.core.flows.FlowStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +37,7 @@ class GydFileApp : Application(), ImageLoaderFactory {
     lateinit var settings: Settings; private set
     lateinit var connections: ConnectionStore; private set
     lateinit var drive: DriveAuth; private set
+    lateinit var clouds: CloudAuth; private set
     lateinit var locations: Locations; private set
     lateinit var journal: Journal; private set
     lateinit var bin: RecycleBin; private set
@@ -43,6 +47,9 @@ class GydFileApp : Application(), ImageLoaderFactory {
     lateinit var openWith: OpenWith; private set
     lateinit var media: MediaQueries; private set
     lateinit var materializer: Materializer; private set
+    lateinit var flows: FlowStore; private set
+    lateinit var index: com.gydlab.gydfile.data.MediaIndex; private set
+    lateinit var certs: com.gydlab.gydfile.data.CertStore; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -55,7 +62,8 @@ class GydFileApp : Application(), ImageLoaderFactory {
         settings = Settings(this)
         connections = ConnectionStore(File(data, "connections.json"))
         drive = DriveAuth(this)
-        locations = Locations(this, connections, drive)
+        clouds = CloudAuth(this, connections)
+        locations = Locations(this, connections, drive, clouds)
         journal = Journal(File(data, "journal.jsonl"))
         bin = RecycleBin(File(data, "trash.json"), locations.resolver)
         undoer = Undoer(locations.resolver, bin)
@@ -64,12 +72,19 @@ class GydFileApp : Application(), ImageLoaderFactory {
         openWith = OpenWith(this)
         media = MediaQueries(this)
         materializer = Materializer(this)
+        flows = FlowStore(File(data, "flows.json"))
+        index = com.gydlab.gydfile.data.MediaIndex(this)
+        certs = com.gydlab.gydfile.data.CertStore(File(data, "certs"))
 
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_TRANSFERS, "Copies and moves", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CH_SORT, "Sort new downloads", NotificationManager.IMPORTANCE_DEFAULT))
 
         DownloadWatch.schedule(this)
+        FlowWorker.schedule(this)
+        if (settings.backgroundChecks) com.gydlab.gydfile.work.InsightWorker.schedule(this)
+        // The PDF editor's fonts and glyph lists.
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this)
         scope.launch { runCatching { bin.purgeOld(); journal.prune() } }
     }
 

@@ -52,6 +52,12 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GYDFILE_ONEDRIVE_ID: ${{ secrets.GYDFILE_ONEDRIVE_ID }}
+          GYDFILE_DROPBOX_KEY: ${{ secrets.GYDFILE_DROPBOX_KEY }}
+          GYDFILE_BOX_ID: ${{ secrets.GYDFILE_BOX_ID }}
+          GYDFILE_BOX_SECRET: ${{ secrets.GYDFILE_BOX_SECRET }}
+          GYDFILE_PCLOUD_ID: ${{ secrets.GYDFILE_PCLOUD_ID }}
+          GYDFILE_PCLOUD_SECRET: ${{ secrets.GYDFILE_PCLOUD_SECRET }}
         run: |
           gradle --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk GydFile.apk
@@ -70,8 +76,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete preview --yes --cleanup-tag 2>/dev/null || true
-          gh release create preview GydFile.apk --prerelease --target "${{ github.event.pull_request.head.sha }}" \
+          tag="preview-${{ github.event.pull_request.number }}"
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" GydFile.apk --prerelease --target "${{ github.event.pull_request.head.sha }}" \
             --title "GydFile preview (pull request #${{ github.event.pull_request.number }})" \
             --notes "Test build of pull request #${{ github.event.pull_request.number }}, from ${GITHUB_SHA::7}. On an Android phone: download GydFile.apk and open it (allow installing from this source when Android asks)."
 
@@ -81,6 +88,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           signed=$([ -n "$KEYSTORE_B64" ] && echo "the GydFile key" || echo "a throw-away key: uninstall the old version first")
-          gh release create "v0.1.${GITHUB_RUN_NUMBER}" GydFile.apk --latest \
-            --title "GydFile 0.1.${GITHUB_RUN_NUMBER}" \
+          gh release create "v0.2.${GITHUB_RUN_NUMBER}" GydFile.apk --latest \
+            --title "GydFile 0.2.${GITHUB_RUN_NUMBER}" \
             --notes "Install on an Android phone: open this page on the phone, download GydFile.apk and open it (allow installing from this source when Android asks). Signed with ${signed}. Built from ${GITHUB_SHA::7}."

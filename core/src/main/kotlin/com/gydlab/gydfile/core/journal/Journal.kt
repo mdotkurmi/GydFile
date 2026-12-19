@@ -33,6 +33,10 @@ sealed class Op {
     /** Moves inside one location, such as the Download sorter: each pair is where it is now and the folder it came from. */
     @Serializable @SerialName("moves")
     data class Moves(val fs: String, val moves: List<Pair<String, String>>) : Op()
+
+    /** A record only, for work GydFile can't take back (photos added to Google Photos, a flow's run). */
+    @Serializable @SerialName("note")
+    data class Note(val what: String = "") : Op()
 }
 
 @Serializable
@@ -96,6 +100,7 @@ class Undoer(private val resolver: FsResolver, private val bin: RecycleBin, priv
             is Op.Mkdir -> fs(op.fs).let { f -> if (f.list(op.path).isEmpty()) f.delete(op.path) else throw IOException("The folder isn't empty any more") }
             is Op.Created -> fs(op.fs).let { f -> bin.trash(f, op.paths.mapNotNull { f.stat(it) }) }
             is Op.Moves -> fs(op.fs).let { f -> op.moves.forEach { (now, from) -> f.move(now, from) } }
+            is Op.Note -> throw IOException("This can't be undone from GydFile")
         }
         journal.markUndone(entry.id)
     }

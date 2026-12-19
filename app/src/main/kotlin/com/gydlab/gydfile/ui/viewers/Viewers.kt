@@ -99,6 +99,12 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
             IconButton(onClick = {
                 scope.task("Couldn't open") { val f = app.materializer.local(fs, current); withContext(Dispatchers.Main) { app.openWith.openOutside(f) } }
             }) { GIcon(GI.move) }
+            if (FileTypes.of(current.name).viewer == Viewer.IMAGE && FileTypes.extensionOf(current.name) in setOf("jpg", "jpeg", "png", "webp", "heic", "bmp"))
+                IconButton(onClick = { nav.go(Screen.Editor(fs.id, current)) }) { GIcon(GI.pen) }
+            if (FileTypes.extensionOf(current.name) == "pdf")
+                androidx.compose.material3.TextButton(onClick = { nav.go(Screen.PdfEdit(fs.id, current)) }) { Text("Edit") }
+            if (FileTypes.extensionOf(current.name) in setOf("docx", "xlsx", "pptx"))
+                androidx.compose.material3.TextButton(onClick = { nav.go(Screen.OfficeEdit(fs.id, current)) }) { Text("Edit") }
             IconButton(onClick = { info = true }) { GIcon(GI.info) }
         }
         val local by produceState<File?>(null, current) { value = runCatching { withContext(Dispatchers.IO) { app.materializer.local(fs, current) } }.getOrNull() }
@@ -217,9 +223,11 @@ private fun TextView(f: File) {
         }
     }
     val t = text ?: return Loading()
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val styled = remember(t, dark) { com.gydlab.gydfile.ui.screens.highlighted(t, f.name, dark) }
     SelectionContainer {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp)) {
-            Text(t, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
+            Text(styled, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
         }
     }
 }

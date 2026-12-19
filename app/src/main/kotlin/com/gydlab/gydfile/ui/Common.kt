@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -131,7 +132,18 @@ fun EntryRow(
             }
             Spacer(Modifier.width(10.dp))
         }
-        if (e.isDir) IconTile(GI.folder, MaterialTheme.colorScheme.primary, size = 38.dp) else FileIcon(e.name, size = 34.dp)
+        if (e.isDir) IconTile(GI.folder, MaterialTheme.colorScheme.primary, size = 38.dp)
+        else if (hasPreview(e)) Box(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).background(LocalGyd.current.line), contentAlignment = Alignment.Center) {
+            coil.compose.SubcomposeAsyncImage(
+                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(java.io.File(e.path)).size(160).crossfade(true).build(),
+                contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                error = { FileIcon(e.name, size = 34.dp) },
+            )
+            if (FileTypes.isVideo(e.name)) Box(Modifier.size(16.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                GIcon(GI.play, size = 10.dp, tint = Color.White)
+            }
+        }
+        else FileIcon(e.name, size = 34.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(e.name, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -199,3 +211,8 @@ fun Empty(text: String) {
 
 @Composable
 fun Gap(h: Int = 8) = Spacer(Modifier.height(h.dp))
+
+/** Phone photos and videos get a picture of themselves; files in clouds keep their icon, so lists don't download them. */
+fun hasPreview(e: VEntry): Boolean =
+    !e.isDir && (e.path.startsWith("/storage/") || e.path.startsWith("/sdcard/") || e.path.startsWith("/mnt/") || e.path.startsWith("/data/")) &&
+        (FileTypes.isImage(e.name) || FileTypes.isVideo(e.name))
