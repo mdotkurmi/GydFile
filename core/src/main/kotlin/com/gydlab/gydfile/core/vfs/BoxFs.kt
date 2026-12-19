@@ -17,7 +17,7 @@ import java.io.OutputStream
 import java.time.OffsetDateTime
 
 /** Box. Paths are "folder:ID" or "file:ID"; the top is "folder:0". */
-class BoxFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs {
+class BoxFs(override val id: String, override val title: String, token: suspend () -> String) : Vfs, Linkable {
     override val kind = FsKind.BOX
     override val root = "folder:0"
     private val api = CloudApi(token)
@@ -101,6 +101,19 @@ class BoxFs(override val id: String, override val title: String, token: suspend 
         if (path == root) return null
         val o = api.get("$b/${if (isFolder(path)) "folders" else "files"}/${idOf(path)}?fields=parent", "Reading Box")
         return o["parent"]?.jsonObject?.get("id")?.jsonPrimitive?.content?.let { "folder:$it" }
+    }
+
+    /** An end date needs a paid Box plan; without one the link lasts until it's removed. */
+    override suspend fun shareLink(path: String, validSeconds: Long): ShareLink {
+        if (isFolder(path)) throw IOException("Links are for files")
+        val until = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + validSeconds * 1000).toString().substringBefore('.') + "Z"
+        suspend fun put(body: String) = api.send(api.req("$b/files/${idOf(path)}?fields=shared_link").put(api.body(body)), "Making a Box link", setOf(400, 403))
+        var (code, o) = put("""{"shared_link":{"access":"open","unshared_at":"$until"}}""")
+        val dated = code in 200..299
+        if (!dated) { val r = put("""{"shared_link":{"access":"open"}}"""); code = r.first; o = r.second }
+        val url = o?.get("shared_link")?.jsonObject?.get("url")?.jsonPrimitive?.content
+        if (code !in 200..299 || url == null) throw IOException("Box didn't make a link")
+        return if (dated) ShareLink(url, System.currentTimeMillis() + validSeconds * 1000) else ShareLink(url, null, "Box allows an end date only on paid plans")
     }
 
     companion object {

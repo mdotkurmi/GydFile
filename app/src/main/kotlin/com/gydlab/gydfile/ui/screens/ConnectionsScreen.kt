@@ -149,6 +149,7 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                         trailing = { TextButton(onClick = { setup = c }) { Text(if (ready) "Set-up" else "Set up") } }) { signIn(c) }
                 }
                 PlaceRow(GI.cloud, Color(0xFFE8622C), "S3 storage", "Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO") { adding = FsKind.S3 }
+                PlaceRow(GI.cloud, Color(0xFFD9272E), "MEGA", "Email and password; files stay encrypted the MEGA way") { adding = FsKind.MEGA }
             }
             Section("Servers and network")
             Block {
@@ -214,19 +215,20 @@ private fun ServerDialog(kind: FsKind, existing: Connection?, onDismiss: () -> U
     var key by remember { mutableStateOf("") }
     var path by remember { mutableStateOf(existing?.path ?: "/") }
     var secure by remember { mutableStateOf(existing?.secure ?: false) }
-    val name = when (kind) { FsKind.SMB -> "SMB share"; FsKind.SFTP -> "SFTP server"; FsKind.FTP -> "FTP server"; FsKind.WEBDAV -> "WebDAV"; else -> "Server" }
+    val name = when (kind) { FsKind.SMB -> "SMB share"; FsKind.SFTP -> "SFTP server"; FsKind.FTP -> "FTP server"; FsKind.WEBDAV -> "WebDAV"; FsKind.MEGA -> "MEGA account"; else -> "Server" }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add $name") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Name to show") }, singleLine = true)
-                OutlinedTextField(host, { host = it }, label = { Text(if (kind == FsKind.WEBDAV) "Address (https://…)" else "Server address or IP") }, singleLine = true,
+                if (kind != FsKind.MEGA) OutlinedTextField(host, { host = it }, label = { Text(if (kind == FsKind.WEBDAV) "Address (https://…)" else "Server address or IP") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 if (kind == FsKind.SFTP || kind == FsKind.FTP) OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port (blank for the usual one)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 if (kind == FsKind.SMB) OutlinedTextField(share, { share = it }, label = { Text("Share name") }, singleLine = true)
-                OutlinedTextField(user, { user = it }, label = { Text(if (kind == FsKind.SMB) "User (blank for guest)" else "User") }, singleLine = true)
+                OutlinedTextField(user, { user = it }, label = { Text(when (kind) { FsKind.SMB -> "User (blank for guest)"; FsKind.MEGA -> "Email"; else -> "User" }) }, singleLine = true)
+                if (kind == FsKind.MEGA) Text("Two-step sign-in on MEGA isn't supported yet.", color = LocalGyd.current.muted, fontSize = 12.sp)
                 OutlinedTextField(password, { password = it }, label = { Text(if (existing != null) "Password (blank keeps the saved one)" else "Password") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation())
                 if (kind == FsKind.SFTP) OutlinedTextField(key, { key = it }, label = { Text("Private key (optional, paste it)") }, minLines = 2, maxLines = 4)
@@ -236,10 +238,10 @@ private fun ServerDialog(kind: FsKind, existing: Connection?, onDismiss: () -> U
             }
         },
         confirmButton = {
-            TextButton(enabled = host.isNotBlank() && (kind != FsKind.SMB || share.isNotBlank()), onClick = {
+            TextButton(enabled = (host.isNotBlank() || kind == FsKind.MEGA) && (kind != FsKind.SMB || share.isNotBlank()) && (kind != FsKind.MEGA || (user.contains('@') && (password.isNotEmpty() || existing != null))), onClick = {
                 val base = existing ?: Connection(kind = kind, title = "")
                 onSave(base.copy(
-                    title = title.ifBlank { if (kind == FsKind.SMB) "$share on $host" else host },
+                    title = title.ifBlank { when (kind) { FsKind.SMB -> "$share on $host"; FsKind.MEGA -> "MEGA · ${user.trim()}"; else -> host } },
                     host = host.trim(), port = port.toIntOrNull() ?: 0, share = share.trim(), user = user.trim(),
                     sealedSecret = if (password.isNotEmpty()) SecretBox.seal(password) else base.sealedSecret,
                     sealedKey = if (key.isNotBlank()) SecretBox.seal(key.trim()) else base.sealedKey,

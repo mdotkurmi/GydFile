@@ -156,8 +156,10 @@ fun InsightsScreen(nav: Nav) {
                 PlaceRow(GI.bolt, g.warn, "Make room", "What to move where, and what to delete") { nav.go(Screen.Advisor) }
                 PlaceRow(GI.shield, Color(0xFF2F9E44), "Free space safely", "Phone files that already have a copy in a cloud") { nav.go(Screen.FreeSpace) }
                 PlaceRow(GI.img, Color(0xFFD6336C), "Similar photos", "Bursts and near-copies; keeps the sharpest") { nav.go(Screen.Similar) }
+                PlaceRow(GI.img, Color(0xFF1C5FD6), "Screenshots and documents", "Move them out of the camera roll into their own folders") { nav.go(Screen.ScreenSort) }
                 PlaceRow(GI.apk, Color(0xFF2B8A3E), "Apps", "Space per app, unused apps, save installers") { nav.go(Screen.Apps) }
                 PlaceRow(GI.copy, Color(0xFFE8622C), "Duplicates", "Identical files found by checksum") { nav.go(Screen.Duplicates) }
+                PlaceRow(GI.cloud, Color(0xFFE8622C), "Duplicates across places", "The same file on the phone and in clouds or servers") { nav.go(Screen.CrossDups) }
                 PlaceRow(GI.doc, Color(0xFF8A4FD8), "Large files", "${s.largeFiles.size} over 100 MB · ${Sizes.human(s.largeFiles.sumOf { it.bytes })}") {
                     nav.go(Screen.FileList("Large files", s.largeFiles.map { it.entry() }))
                 }

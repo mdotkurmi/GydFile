@@ -39,6 +39,8 @@ sealed interface Screen {
     data object Share : Screen
     data class ServerTools(val connectionId: String) : Screen
     data object Root : Screen
+    data object CrossDups : Screen
+    data object ScreenSort : Screen
 }
 
 val tabs = listOf(Screen.Home, Screen.Files, Screen.Photos, Screen.Insights, Screen.Activity)

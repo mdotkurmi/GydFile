@@ -181,6 +181,7 @@ fun PhotosScreen(nav: Nav) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip(onClick = { nav.go(Screen.GooglePhotos) }, label = { Text("Google Photos") })
             AssistChip(onClick = { nav.go(Screen.Similar) }, label = { Text("Similar photos") })
+            AssistChip(onClick = { nav.go(Screen.ScreenSort) }, label = { Text("Sort screenshots and documents") })
             saved.filter { it.kind != com.gydlab.gydfile.core.vfs.FsKind.LOCAL }.forEach { c ->
                 AssistChip(onClick = { nav.go(Screen.PlacePhotos(c.id)) }, label = { Text(c.title, maxLines = 1) })
             }
