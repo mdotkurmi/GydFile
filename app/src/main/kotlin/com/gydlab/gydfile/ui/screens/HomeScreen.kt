@@ -149,6 +149,13 @@ fun HomeScreen(nav: Nav, files: FilesState) {
                     }
                 }
             }
+            Section("Tools")
+            Block {
+                PlaceRow(GI.refresh, Color(0xFF1C5FD6), "Flows", "Copy, move, rename and sync new files by themselves") { nav.go(Screen.Flows) }
+                PlaceRow(GI.lock, Color(0xFF5B6478), "Vault", "Files encrypted with your PIN") { nav.go(Screen.Vault) }
+                PlaceRow(GI.shield, Color(0xFF2F9E44), "Free space safely", "Remove phone files that are already backed up") { nav.go(Screen.FreeSpace) }
+                PlaceRow(GI.apk, Color(0xFF2B8A3E), "Apps", "Space per app and unused apps") { nav.go(Screen.Apps) }
+            }
             Section("Locations", "Add") { nav.go(Screen.Connections) }
             Block {
                 val places = listOf(app.locations.internal) + volumes + connections.map { app.locations.forConnection(it) }

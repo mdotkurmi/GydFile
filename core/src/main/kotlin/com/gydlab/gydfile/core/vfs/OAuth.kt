@@ -47,7 +47,7 @@ object OAuth {
         c.authUrl.toHttpUrl().newBuilder()
             .addQueryParameter("client_id", c.clientId)
             .addQueryParameter("response_type", "code")
-            .addQueryParameter("redirect_uri", c.redirectUri)
+            .apply { if (c.redirectUri.isNotBlank()) addQueryParameter("redirect_uri", c.redirectUri) }
             .addQueryParameter("state", state)
             .addQueryParameter("code_challenge", challenge(verifier))
             .addQueryParameter("code_challenge_method", "S256")
@@ -81,7 +81,8 @@ object OAuth {
     }
 
     suspend fun exchange(c: OAuthConfig, code: String, verifier: String, extra: Map<String, String> = emptyMap()): TokenSet = withContext(Dispatchers.IO) {
-        val f = mutableMapOf("grant_type" to "authorization_code", "code" to code, "redirect_uri" to c.redirectUri, "client_id" to c.clientId, "code_verifier" to verifier)
+        val f = mutableMapOf("grant_type" to "authorization_code", "code" to code, "client_id" to c.clientId, "code_verifier" to verifier)
+        if (c.redirectUri.isNotBlank()) f["redirect_uri"] = c.redirectUri
         c.clientSecret?.let { f["client_secret"] = it }
         parse(post(c, f), null, extra)
     }

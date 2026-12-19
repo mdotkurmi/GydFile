@@ -23,6 +23,16 @@ sealed interface Screen {
     data class View(val fsId: String, val entry: VEntry, val siblings: List<VEntry> = emptyList()) : Screen
     data class Archive(val fsId: String, val entry: VEntry) : Screen
     data class NoApp(val fsId: String, val entry: VEntry) : Screen
+
+    data object FreeSpace : Screen
+    data object Similar : Screen
+    data object GooglePhotos : Screen
+    data class PlacePhotos(val fsId: String) : Screen
+    data object Flows : Screen
+    data class FlowEdit(val id: String?) : Screen
+    data object Vault : Screen
+    data object Apps : Screen
+    data class Editor(val fsId: String, val entry: VEntry) : Screen
 }
 
 val tabs = listOf(Screen.Home, Screen.Files, Screen.Photos, Screen.Insights, Screen.Activity)

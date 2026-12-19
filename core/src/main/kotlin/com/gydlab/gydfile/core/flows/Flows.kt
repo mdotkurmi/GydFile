@@ -46,6 +46,8 @@ sealed class Step {
     @Serializable @SerialName("rename") data class Rename(val pattern: String) : Step()
     @Serializable @SerialName("copy") data class CopyTo(val to: Place) : Step()
     @Serializable @SerialName("move") data class MoveTo(val to: Place) : Step()
+    /** Keeps [to] the same as the source folder, subfolders too, one way. Nothing is deleted. */
+    @Serializable @SerialName("sync") data class SyncTo(val to: Place) : Step()
     /** Deletes the original some days after an earlier step copied it (and the copy was checked). */
     @Serializable @SerialName("cleanup") data class DeleteAfter(val days: Int) : Step()
 }
@@ -93,6 +95,11 @@ class FlowRunner(private val resolver: FsResolver, private val engine: TransferE
 
     suspend fun run(flow: Flow, now: Long = System.currentTimeMillis()): Pair<Flow, FlowReport> {
         val src = resolver.get(flow.source.fsId) ?: throw java.io.IOException("The flow's source isn't connected")
+        flow.steps.filterIsInstance<Step.SyncTo>().firstOrNull()?.let { sync ->
+            val target = resolver.get(sync.to.fsId) ?: throw java.io.IOException("${sync.to.title.ifBlank { "The destination" }} isn't connected")
+            val r = FolderSync(engine).run(src, flow.source.dir, target, sync.to.dir)
+            return flow.copy(lastRun = now, lastReport = r.text()) to r
+        }
         val done = flow.done.toMutableSet()
         val pending = flow.pendingDelete.toMutableMap()
         val failed = mutableListOf<Pair<String, String>>()
@@ -126,6 +133,7 @@ class FlowRunner(private val resolver: FsResolver, private val engine: TransferE
                         copied = true
                     }
                     is Step.DeleteAfter -> if (copied) pending[e.path] = now + step.days * 86_400_000L
+                    is Step.SyncTo -> Unit
                 }
                 handled++
                 done += key(e)

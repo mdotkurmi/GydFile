@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -38,7 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gydlab.gydfile.GydFileApp
 import com.gydlab.gydfile.core.vfs.FsKind
+import com.gydlab.gydfile.core.vfs.S3Fs
+import com.gydlab.gydfile.data.Cloud
+import com.gydlab.gydfile.data.CloudAuth
 import com.gydlab.gydfile.data.Connection
+import com.gydlab.gydfile.data.NotSetUp
+import com.gydlab.gydfile.ui.TextDialog
 import com.gydlab.gydfile.data.SecretBox
 import com.gydlab.gydfile.ui.Bar
 import com.gydlab.gydfile.ui.Block
@@ -69,6 +76,12 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
     var editing by remember { mutableStateOf<Connection?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
     var googleBusy by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf<Cloud?>(null) }
+    var pasting by remember { mutableStateOf<Cloud?>(null) }
+
+    fun signIn(c: Cloud, replacing: String? = null) {
+        try { if (!app.clouds.start(c, replacing)) pasting = c } catch (e: NotSetUp) { setup = c } catch (e: Exception) { toast("Couldn't open ${c.label}: ${e.message}") }
+    }
 
     suspend fun saveGoogle(token: String) {
         val email = withContext(Dispatchers.IO) {
@@ -99,8 +112,14 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                 Block {
                     saved.forEach { c ->
                         val fs = app.locations.forConnection(c)
-                        PlaceRow(fs.icon, MaterialTheme.colorScheme.primary, c.title, fs.kindName + if (c.host.isNotEmpty()) " · ${c.host}" else "",
-                            trailing = { TextButton(onClick = { removing = c }) { Text("Remove") } }) {
+                        val cloud = Cloud.of(c.kind)
+                        PlaceRow(fs.icon, MaterialTheme.colorScheme.primary, c.title, fs.kindName + if (c.host.isNotEmpty() && cloud == null) " · ${c.host}" else "",
+                            trailing = {
+                                Row {
+                                    if (cloud != null) TextButton(onClick = { signIn(cloud, c.id) }) { Text("Sign in") }
+                                    TextButton(onClick = { removing = c }) { Text("Remove") }
+                                }
+                            }) {
                             files.active = 0; files.panes[0].show(fs); nav.tab(Screen.Files)
                         }
                     }
@@ -122,7 +141,13 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
                         }
                     }
                 }
-                PlaceRow(GI.cloud, Color(0xFF8A4FD8), "OneDrive, Dropbox, Box, pCloud, MEGA, S3", "Coming in the next phase") { toast("These arrive in Phase 2") }
+                val colors = mapOf(Cloud.ONEDRIVE to Color(0xFF1C5FD6), Cloud.DROPBOX to Color(0xFF0B6BD6), Cloud.BOX to Color(0xFF0B9BD6), Cloud.PCLOUD to Color(0xFF17A2B8))
+                Cloud.entries.forEach { c ->
+                    val ready = app.clouds.app(c) != null
+                    PlaceRow(GI.cloud, colors.getValue(c), c.label, if (ready) "Sign in on ${c.label}'s own page; add as many accounts as you like" else "Needs a one-time app set-up first",
+                        trailing = { TextButton(onClick = { setup = c }) { Text(if (ready) "Set-up" else "Set up") } }) { signIn(c) }
+                }
+                PlaceRow(GI.cloud, Color(0xFFE8622C), "S3 storage", "Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO") { adding = FsKind.S3 }
             }
             Section("Servers and network")
             Block {
@@ -135,7 +160,30 @@ fun ConnectionsScreen(nav: Nav, files: FilesState) {
         }
     }
 
-    (adding ?: editing?.kind)?.let { kind ->
+    setup?.let { c ->
+        CloudSetupDialog(c, onDismiss = { setup = null }) { id, secret, redirect ->
+            app.clouds.saveApp(c, id, secret, redirect)
+            setup = null
+            signIn(c)
+        }
+    }
+    pasting?.let { c ->
+        TextDialog("Paste the ${c.label} code", label = "Code from ${c.label}'s page", confirm = "Connect", onDismiss = { pasting = null }) { code ->
+            pasting = null
+            scope.launch { app.clouds.finishPasted(code) }
+        }
+    }
+    if ((adding ?: editing?.kind) == FsKind.S3) {
+        S3Dialog(editing, onDismiss = { adding = null; editing = null }) { c ->
+            adding = null; editing = null
+            app.locations.forget(c.id)
+            app.connections.upsert(c)
+            scope.task("Saved, but couldn't open ${c.title}") {
+                app.locations.forConnection(c).let { it.list(it.root) }
+                withContext(Dispatchers.Main) { toast("Connected to ${c.title}") }
+            }
+        }
+    } else (adding ?: editing?.kind)?.let { kind ->
         ServerDialog(kind, editing, onDismiss = { adding = null; editing = null }) { c ->
             adding = null; editing = null
             app.locations.forget(c.id)
@@ -195,6 +243,84 @@ private fun ServerDialog(kind: FsKind, existing: Connection?, onDismiss: () -> U
                     sealedSecret = if (password.isNotEmpty()) SecretBox.seal(password) else base.sealedSecret,
                     sealedKey = if (key.isNotBlank()) SecretBox.seal(key.trim()) else base.sealedKey,
                     path = path.ifBlank { "/" }, secure = secure,
+                ))
+            }) { Text("Connect") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** One-time set-up of a cloud's sign-in: the ID (and secret) from registering GydFile on that cloud's developer site. */
+@Composable
+private fun CloudSetupDialog(c: Cloud, onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
+    val current = GydFileApp.app.clouds.app(c)
+    var id by remember { mutableStateOf(current?.id ?: "") }
+    var secret by remember { mutableStateOf("") }
+    var redirect by remember { mutableStateOf(current?.redirect ?: CloudAuth.REDIRECT) }
+    val g = LocalGyd.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set up ${c.label} sign-in") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${c.label} only lets apps sign in once the app is registered with it. Register GydFile once at ${c.console}, " +
+                    "add ${CloudAuth.REDIRECT} as its redirect address, and copy its ${c.idLabel.lowercase()} here.", fontSize = 13.sp)
+                OutlinedTextField(id, { id = it }, label = { Text(c.idLabel) }, singleLine = true)
+                if (c.hasSecret) OutlinedTextField(secret, { secret = it }, label = { Text(if (current != null) "Client secret (blank keeps the saved one)" else "Client secret") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(redirect, { redirect = it }, label = { Text("Redirect address") }, singleLine = true)
+                Text("If ${c.label} won't accept that redirect address, leave it blank: its page then shows a code to paste back here.", color = g.muted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = id.isNotBlank() && (!c.hasSecret || secret.isNotBlank() || current != null), onClick = {
+                onSave(id, secret.ifBlank { current?.secret ?: "" }, redirect)
+            }) { Text("Save and sign in") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun S3Dialog(existing: Connection?, onDismiss: () -> Unit, onSave: (Connection) -> Unit) {
+    val presets = S3Fs.presets.keys.toList()
+    var preset by remember { mutableStateOf(presets.first()) }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var endpoint by remember { mutableStateOf(existing?.host ?: "") }
+    var region by remember { mutableStateOf(existing?.region ?: "us-east-1") }
+    var bucket by remember { mutableStateOf(existing?.share ?: "") }
+    var access by remember { mutableStateOf(existing?.user ?: "") }
+    var secret by remember { mutableStateOf("") }
+    val g = LocalGyd.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add S3 storage") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (existing == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { p ->
+                        FilterChip(selected = preset == p, onClick = { preset = p; endpoint = "" }, label = { Text(p, fontSize = 12.sp) })
+                    }
+                }
+                OutlinedTextField(title, { title = it }, label = { Text("Name to show") }, singleLine = true)
+                OutlinedTextField(region, { region = it.trim() }, label = { Text("Region (auto for R2)") }, singleLine = true)
+                OutlinedTextField(endpoint, { endpoint = it.trim() }, singleLine = true,
+                    label = { Text("Address (blank fills it from the region)") },
+                    placeholder = { Text(S3Fs.presets[preset] ?: "", fontSize = 12.sp) })
+                OutlinedTextField(bucket, { bucket = it.trim() }, label = { Text("Bucket") }, singleLine = true)
+                OutlinedTextField(access, { access = it.trim() }, label = { Text("Access key ID") }, singleLine = true)
+                OutlinedTextField(secret, { secret = it.trim() }, label = { Text(if (existing != null) "Secret key (blank keeps the saved one)" else "Secret key") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Text("For Cloudflare R2, put your account ID in the address: ACCOUNT.r2.cloudflarestorage.com. Keys are kept encrypted on this phone.", color = g.muted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = bucket.isNotBlank() && access.isNotBlank() && (secret.isNotBlank() || existing != null), onClick = {
+                val host = endpoint.ifBlank { (S3Fs.presets[preset] ?: "").replace("{region}", region) }
+                val base = existing ?: Connection(kind = FsKind.S3, title = "")
+                onSave(base.copy(
+                    title = title.ifBlank { "$bucket · ${if (existing == null) preset else "S3"}" }, host = host, share = bucket, region = region, user = access,
+                    sealedSecret = if (secret.isNotEmpty()) SecretBox.seal(secret) else base.sealedSecret,
                 ))
             }) { Text("Connect") }
         },
