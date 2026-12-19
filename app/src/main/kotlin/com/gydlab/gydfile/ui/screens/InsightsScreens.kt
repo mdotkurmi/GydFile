@@ -80,13 +80,40 @@ object ScanStore {
     val scanning = MutableStateFlow(false)
     val dups = MutableStateFlow<List<DuplicateGroup>?>(null)
     val dupProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    private var loadTried = false
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val dir get() = File(GydFileApp.app.filesDir, "gydfile")
+    private val scanFile get() = File(dir, "scan.json")
+    private val dupFile get() = File(dir, "duplicates.json")
+    private val dupSer = kotlinx.serialization.builtins.ListSerializer(DuplicateGroup.serializer())
+
+    /** Shows the last scan straight away (it's kept between visits); scans only when there is none. */
+    fun loadOrScan() {
+        if (scan.value != null || scanning.value) return
+        if (loadTried) { startScan(); return }
+        loadTried = true
+        scanning.value = true
+        GydFileApp.app.scope.launch {
+            val saved = runCatching { json.decodeFromString(ScanResult.serializer(), scanFile.readText()) }.getOrNull()
+            if (saved != null) {
+                dups.value = runCatching { json.decodeFromString(dupSer, dupFile.readText()) }.getOrNull()
+                scan.value = saved
+                scanning.value = false
+            } else { scanning.value = false; startScan() }
+        }
+    }
 
     fun startScan() {
         if (scanning.value) return
         val app = GydFileApp.app
         scanning.value = true
         app.scope.launch {
-            try { scan.value = Analyzer.scan(File(app.locations.internal.root)) } catch (e: Exception) { } finally { scanning.value = false }
+            try {
+                val r = Analyzer.scan(File(app.locations.internal.root))
+                scan.value = r
+                dups.value = null; dupFile.delete()
+                runCatching { dir.mkdirs(); scanFile.writeText(json.encodeToString(ScanResult.serializer(), r)) }
+            } catch (e: Exception) { } finally { scanning.value = false }
         }
     }
 
@@ -95,7 +122,11 @@ object ScanStore {
         if (dupProgress.value != null) return
         dupProgress.value = 0 to 1
         GydFileApp.app.scope.launch(Dispatchers.Default) {
-            try { dups.value = Duplicates.find(s.files) { d, t -> dupProgress.value = d to t } } finally { dupProgress.value = null }
+            try {
+                val r = Duplicates.find(s.files) { d, t -> dupProgress.value = d to t }
+                dups.value = r
+                runCatching { dupFile.writeText(json.encodeToString(dupSer, r)) }
+            } finally { dupProgress.value = null }
         }
     }
 }
@@ -107,7 +138,7 @@ fun InsightsScreen(nav: Nav) {
     val scan by ScanStore.scan.collectAsState()
     val scanning by ScanStore.scanning.collectAsState()
     val g = LocalGyd.current
-    LaunchedEffect(Unit) { if (ScanStore.scan.value == null) ScanStore.startScan() }
+    LaunchedEffect(Unit) { if (ScanStore.scan.value == null) ScanStore.loadOrScan() }
 
     Column(Modifier.fillMaxSize()) {
         Bar("Insights") { TextButton(onClick = { ScanStore.startScan() }, enabled = !scanning) { Text("Scan again") } }
@@ -119,6 +150,7 @@ fun InsightsScreen(nav: Nav) {
                 Column {
                     Text("Storage map", color = g.muted, fontSize = 13.sp)
                     Text("${Sizes.human(s.totalBytes)} in ${"%,d".format(s.fileCount)} files", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Scanned ${com.gydlab.gydfile.ui.dateTime(s.scannedAt)}. Tap Scan again for the latest.", color = g.muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     val fams = s.byFamily.entries.sortedByDescending { it.value }.take(6)
                     Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(g.line)) {
@@ -191,7 +223,7 @@ fun DuplicatesScreen(nav: Nav) {
     val progress by ScanStore.dupProgress.collectAsState()
     val remove = remember { mutableStateListOf<String>() }
     val gone = remember { mutableStateListOf<String>() }
-    LaunchedEffect(scan) { if (scan == null) ScanStore.startScan() else if (ScanStore.dups.value == null) ScanStore.startDuplicates() }
+    LaunchedEffect(scan) { if (scan == null) ScanStore.loadOrScan() else if (ScanStore.dups.value == null) ScanStore.startDuplicates() }
     LaunchedEffect(dups) { remove.clear(); dups?.forEach { g -> g.files.filter { it.path != g.keep.path }.forEach { remove.add(it.path) } } }
 
     Column(Modifier.fillMaxSize()) {
@@ -245,7 +277,7 @@ fun AdvisorScreen(nav: Nav) {
     var destinations by remember { mutableStateOf<List<Destination>?>(null) }
     val done = remember { mutableStateListOf<String>() }
     LaunchedEffect(Unit) {
-        if (ScanStore.scan.value == null) ScanStore.startScan()
+        if (ScanStore.scan.value == null) ScanStore.loadOrScan()
         val list = mutableListOf<Destination>()
         (app.locations.volumes() + app.connections.all.value.map { app.locations.forConnection(it) }).forEach { fs ->
             runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { fs.space() } }.getOrNull()?.let { list += Destination(fs.id, fs.title, fs.kind, it.free) }

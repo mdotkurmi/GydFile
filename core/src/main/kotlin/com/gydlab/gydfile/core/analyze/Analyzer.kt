@@ -6,9 +6,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 
+@kotlinx.serialization.Serializable
 data class FolderSize(val path: String, val name: String, val bytes: Long, val files: Int)
+@kotlinx.serialization.Serializable
 data class FileInfo(val path: String, val name: String, val bytes: Long, val modified: Long)
 
+@kotlinx.serialization.Serializable
 data class ScanResult(
     val root: String,
     val totalBytes: Long,
@@ -23,6 +26,7 @@ data class ScanResult(
     val apks: List<FileInfo>,
     /** Every file, for the advisor and duplicate finder. */
     val files: List<FileInfo>,
+    val scannedAt: Long = System.currentTimeMillis(),
 )
 
 /** Looks through a storage area and sums up what fills it. */

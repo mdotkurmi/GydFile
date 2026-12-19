@@ -48,6 +48,7 @@ class GydFileApp : Application(), ImageLoaderFactory {
     lateinit var media: MediaQueries; private set
     lateinit var materializer: Materializer; private set
     lateinit var flows: FlowStore; private set
+    lateinit var index: com.gydlab.gydfile.data.MediaIndex; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +72,7 @@ class GydFileApp : Application(), ImageLoaderFactory {
         media = MediaQueries(this)
         materializer = Materializer(this)
         flows = FlowStore(File(data, "flows.json"))
+        index = com.gydlab.gydfile.data.MediaIndex(this)
 
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_TRANSFERS, "Copies and moves", NotificationManager.IMPORTANCE_LOW))

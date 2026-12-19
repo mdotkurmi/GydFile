@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 
+@kotlinx.serialization.Serializable
 data class DuplicateGroup(
     val hash: String,
     val size: Long,

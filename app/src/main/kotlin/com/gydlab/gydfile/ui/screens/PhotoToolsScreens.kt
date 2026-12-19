@@ -97,22 +97,26 @@ fun PlaceThumb(fs: Vfs, e: VEntry, modifier: Modifier = Modifier) {
     }
 }
 
+/** Lists of each place's photos, kept while the app is open, so going back shows them at once. */
+object PlaceCache { val lists = java.util.concurrent.ConcurrentHashMap<String, List<VEntry>>() }
+
 /** Every photo and video in one cloud or server, newest first. */
 @Composable
 fun PlacePhotosScreen(nav: Nav, s: Screen.PlacePhotos) {
     val app = GydFileApp.app
     val fs = remember { app.locations.get(s.fsId) }
     var count by remember { mutableStateOf(0) }
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
+    var list by remember { mutableStateOf(PlaceCache.lists[s.fsId]) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(s.fsId) {
         if (fs == null) return@LaunchedEffect
         val media = extsOf(Family.IMAGE, Family.VIDEO)
-        list = runCatching {
+        val fresh = runCatching {
             withContext(Dispatchers.IO) {
                 BackupMatcher.index(fs, fs.root, limit = 20_000) { count = it }.filter { FileTypes.extensionOf(it.name) in media }.sortedByDescending { it.modified }
             }
-        }.onFailure { error = it.message }.getOrNull()
+        }.onFailure { if (list == null) error = it.message }.getOrNull()
+        if (fresh != null) { list = fresh; PlaceCache.lists[s.fsId] = fresh }
     }
     Column(Modifier.fillMaxSize()) {
         Bar(fs?.title ?: "Photos", onBack = { nav.back() })

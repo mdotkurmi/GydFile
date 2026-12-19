@@ -45,6 +45,7 @@ fun openEntry(nav: Nav, scope: CoroutineScope, fs: Vfs, e: VEntry, siblings: Lis
 suspend fun trashEntries(fs: Vfs, entries: List<VEntry>) {
     val app = GydFileApp.app
     val items = app.bin.trash(fs, entries)
+    if (fs.kind == FsKind.LOCAL) app.index.forget(entries.map { it.path })
     app.journal.add(
         "Moved ${if (items.size == 1) entries[0].name else "${items.size} items"} to the recycle bin",
         fs.title + " · kept for ${app.bin.keepDays} days",
