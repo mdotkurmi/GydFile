@@ -158,6 +158,7 @@ fun InsightsScreen(nav: Nav) {
                 PlaceRow(GI.img, Color(0xFFD6336C), "Similar photos", "Bursts and near-copies; keeps the sharpest") { nav.go(Screen.Similar) }
                 PlaceRow(GI.apk, Color(0xFF2B8A3E), "Apps", "Space per app, unused apps, save installers") { nav.go(Screen.Apps) }
                 PlaceRow(GI.copy, Color(0xFFE8622C), "Duplicates", "Identical files found by checksum") { nav.go(Screen.Duplicates) }
+                PlaceRow(GI.cloud, Color(0xFFE8622C), "Duplicates across places", "The same file on the phone and in clouds or servers") { nav.go(Screen.CrossDups) }
                 PlaceRow(GI.doc, Color(0xFF8A4FD8), "Large files", "${s.largeFiles.size} over 100 MB · ${Sizes.human(s.largeFiles.sumOf { it.bytes })}") {
                     nav.go(Screen.FileList("Large files", s.largeFiles.map { it.entry() }))
                 }

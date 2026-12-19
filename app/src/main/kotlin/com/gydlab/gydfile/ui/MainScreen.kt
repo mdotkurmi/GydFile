@@ -148,6 +148,7 @@ fun MainScreen(open: String?) {
                 Screen.Share -> ShareScreen(nav)
                 is Screen.ServerTools -> ServerToolsScreen(nav, s)
                 Screen.Root -> RootScreen(nav, files)
+                Screen.CrossDups -> CrossDupScreen(nav)
             }
         }
     }

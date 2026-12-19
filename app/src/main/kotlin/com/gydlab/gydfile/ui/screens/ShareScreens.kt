@@ -292,34 +292,67 @@ fun ServerToolsScreen(nav: Nav, s: Screen.ServerTools) {
     }
 }
 
-/** Root mode: folders Android keeps from apps, on a rooted phone. */
+/** Locked folders: Android/data and the like, through root or through Shizuku. */
 @Composable
 fun RootScreen(nav: Nav, files: FilesState) {
     val app = GydFileApp.app
     val g = LocalGyd.current
-    var ok by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { ok = withContext(Dispatchers.IO) { Shells.rootWorks() } }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var root by remember { mutableStateOf<Boolean?>(null) }
+    var shizuku by remember { mutableStateOf(com.gydlab.gydfile.data.ShizukuShell.status()) }
+    LaunchedEffect(Unit) { root = withContext(Dispatchers.IO) { Shells.rootWorks() } }
     val base = app.locations.internal.root
+    fun open(title: String, path: String, via: String) {
+        val existing = app.connections.all.value.firstOrNull { it.kind == FsKind.ROOT && it.path == path && it.share == via }
+        val c = existing ?: Connection(kind = FsKind.ROOT, title = (if (via == "shizuku") "Shizuku · " else "Root · ") + title, path = path, share = via).also { app.connections.upsert(it) }
+        files.active = 0; files.panes[0].show(app.locations.forConnection(c)); nav.tab(Screen.Files)
+    }
     Column(Modifier.fillMaxSize()) {
-        Bar("Root mode", onBack = { nav.back() })
-        Column(Modifier.padding(horizontal = 14.dp)) {
-            when (ok) {
-                null -> { Text("Asking for root… allow GydFile if your root app asks.", color = g.muted); LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                false -> Empty("This phone isn't rooted, or root wasn't allowed. Without root, Android keeps Android/data, Android/obb and the system folders closed to every file manager.")
-                true -> {
-                    Text("Root is on. Be careful: changes to system folders can stop apps or the phone from working, and they don't go to the recycle bin.", color = g.warn, fontSize = 12.5.sp)
-                    Section("Open")
-                    Block {
-                        listOf("App data" to "$base/Android/data", "App downloads (obb)" to "$base/Android/obb", "Apps' private data" to "/data/data", "Whole phone" to "/").forEach { (title, path) ->
-                            PlaceRow(GI.lock, Color(0xFFC4501D), title, path) {
-                                val existing = app.connections.all.value.firstOrNull { it.kind == FsKind.ROOT && it.path == path }
-                                val c = existing ?: Connection(kind = FsKind.ROOT, title = "Root · $title", path = path).also { app.connections.upsert(it) }
-                                files.active = 0; files.panes[0].show(app.locations.forConnection(c)); nav.tab(Screen.Files)
+        Bar("Locked folders", onBack = { nav.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+            Text("Android keeps Android/data and Android/obb closed to file managers. Root or the Shizuku app can open them.", color = g.muted, fontSize = 12.5.sp)
+            Section("With Shizuku (no root)")
+            Block {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (shizuku) {
+                        com.gydlab.gydfile.data.ShizukuShell.Status.READY -> {
+                            Text("Shizuku is on and GydFile may use it.", fontSize = 13.sp)
+                            listOf("App data" to "$base/Android/data", "App downloads (obb)" to "$base/Android/obb").forEach { (t, p) ->
+                                PlaceRow(GI.lock, Color(0xFF0B9B8A), t, p) { open(t, p, "shizuku") }
+                            }
+                        }
+                        com.gydlab.gydfile.data.ShizukuShell.Status.NEEDS_PERMISSION -> {
+                            Text("Shizuku is running. Allow GydFile to use it.", fontSize = 13.sp)
+                            Button(onClick = { scope.task("Shizuku didn't answer") { com.gydlab.gydfile.data.ShizukuShell.ask(); shizuku = com.gydlab.gydfile.data.ShizukuShell.status() } }) { Text("Allow") }
+                        }
+                        com.gydlab.gydfile.data.ShizukuShell.Status.TOO_OLD -> Text("This Shizuku is too old. Update it from the Play Store.", fontSize = 13.sp)
+                        com.gydlab.gydfile.data.ShizukuShell.Status.NOT_RUNNING -> {
+                            Text("Install Shizuku from the Play Store, open it and press Start (it uses Wireless debugging, so no computer is needed on Android 11 and later). Then come back here.", fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }) { Text("Get Shizuku") }
+                                TextButton(onClick = { shizuku = com.gydlab.gydfile.data.ShizukuShell.status() }) { Text("Check again") }
                             }
                         }
                     }
                 }
             }
+            Section("With root")
+            when (root) {
+                null -> { Text("Asking for root… allow GydFile if your root app asks.", color = g.muted); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                false -> Text("This phone isn't rooted, or root wasn't allowed.", color = g.muted, fontSize = 13.sp)
+                true -> {
+                    Text("Root is on. Changes to system folders can stop apps or the phone from working, and they don't go to the recycle bin.", color = g.warn, fontSize = 12.5.sp)
+                    Block {
+                        listOf("App data" to "$base/Android/data", "App downloads (obb)" to "$base/Android/obb", "Apps' private data" to "/data/data", "Whole phone" to "/").forEach { (title, path) ->
+                            PlaceRow(GI.lock, Color(0xFFC4501D), title, path) { open(title, path, "root") }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

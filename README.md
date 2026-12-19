@@ -32,8 +32,7 @@ The design and the full feature plan were agreed before this code was written.
 ## Added in phase 2
 
 - **More clouds:** OneDrive, Dropbox, Box and pCloud (sign in on each cloud's own page, several accounts each),
-  and S3 storage (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO). MEGA is left out: it needs MEGA's own
-  native library.
+  and S3 storage (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO).
 - **Free space safely:** finds phone files that already have a copy in a cloud or server (checked by checksum
   where the place reports one) and moves the phone copies to the recycle bin.
 - **Photos across places:** the Photos tab opens the photos kept in any connected cloud or server.
@@ -65,7 +64,14 @@ The design and the full feature plan were agreed before this code was written.
   address straight to the server or runs rclone copies between clouds set up there.
 - **Root mode:** on a rooted phone, opens Android/data, Android/obb, /data/data and the whole phone.
 
-Not done yet: Shizuku (power mode without root) and a share link for Box and pCloud.
+## Added in phase 4
+
+- **Duplicates across places:** the same file on the phone and in clouds or servers, or twice in one cloud,
+  matched by checksum where the place gives one; you rank the places and the copy in the first is kept.
+- **MEGA:** sign in with email and password; files are encrypted and decrypted on the phone the MEGA way.
+  Two-step sign-in isn't supported yet.
+- **Shizuku:** opens Android/data and Android/obb without root, through the Shizuku app.
+- **Share links for Box and pCloud**, ending after a set time where the plan allows.
 
 ## Install on a phone
 

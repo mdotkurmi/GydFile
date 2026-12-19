@@ -61,7 +61,7 @@ suspend fun renameEntry(fs: Vfs, e: VEntry, newName: String): VEntry {
 val Vfs.icon: String
     get() = when (kind) {
         FsKind.LOCAL -> if (id == "local") com.gydlab.gydfile.ui.icons.GI.folder else com.gydlab.gydfile.ui.icons.GI.sd
-        FsKind.GOOGLE_DRIVE, FsKind.WEBDAV, FsKind.ONEDRIVE, FsKind.DROPBOX, FsKind.BOX, FsKind.PCLOUD, FsKind.S3 -> com.gydlab.gydfile.ui.icons.GI.cloud
+        FsKind.GOOGLE_DRIVE, FsKind.WEBDAV, FsKind.ONEDRIVE, FsKind.DROPBOX, FsKind.BOX, FsKind.PCLOUD, FsKind.S3, FsKind.MEGA -> com.gydlab.gydfile.ui.icons.GI.cloud
         else -> com.gydlab.gydfile.ui.icons.GI.server
     }
 
@@ -79,4 +79,5 @@ val Vfs.kindName: String
         FsKind.PCLOUD -> "pCloud"
         FsKind.S3 -> "S3 storage"
         FsKind.ROOT -> "Root"
+        FsKind.MEGA -> "MEGA"
     }

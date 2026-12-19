@@ -11,6 +11,7 @@ import com.gydlab.gydfile.core.vfs.DropboxFs
 import com.gydlab.gydfile.core.vfs.OneDriveFs
 import com.gydlab.gydfile.core.vfs.PCloudFs
 import com.gydlab.gydfile.core.vfs.S3Fs
+import com.gydlab.gydfile.core.vfs.MegaFs
 import com.gydlab.gydfile.core.vfs.ShellFs
 import com.gydlab.gydfile.core.vfs.Shells
 import com.gydlab.gydfile.core.vfs.FsKind
@@ -66,7 +67,8 @@ class Locations(private val context: Context, private val store: ConnectionStore
             FsKind.BOX -> BoxFs(c.id, c.title) { clouds.token(store.get(c.id) ?: c) }
             FsKind.PCLOUD -> PCloudFs(c.id, c.title, c.host.ifBlank { "api.pcloud.com" }) { clouds.token(store.get(c.id) ?: c) }
             FsKind.S3 -> S3Fs(c.id, c.title, c.host, c.share, c.region.ifBlank { "us-east-1" }, c.user, SecretBox.open(c.sealedSecret))
-            FsKind.ROOT -> ShellFs(c.id, c.title, c.path.ifBlank { "/" }, Shells.root)
+            FsKind.ROOT -> ShellFs(c.id, c.title, c.path.ifBlank { "/" }, if (c.share == "shizuku") ShizukuShell.shell else Shells.root)
+            FsKind.MEGA -> MegaFs(c.id, c.title, c.user, SecretBox.open(c.sealedSecret))
             FsKind.LOCAL -> LocalFs(c.path, c.id, c.title)
         }
     }
