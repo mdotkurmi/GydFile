@@ -1,5 +1,13 @@
 package com.gydlab.gydfile.ui.screens
 
+import androidx.compose.runtime.collectAsState
+
+import androidx.compose.material3.AssistChip
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,8 +84,9 @@ import java.util.Locale
 fun CategoryScreen(nav: Nav, s: Screen.Category) {
     val app = GydFileApp.app
     val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
-    LaunchedEffect(s) { list = withContext(Dispatchers.IO) { app.media.byExtensions(s.extensions) } }
+    val all by app.index.files.collectAsState()
+    LaunchedEffect(s) { app.index.refresh() }
+    val list = remember(all, s) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, s.extensions) } }
     Column(Modifier.fillMaxSize()) {
         Bar(s.title, onBack = { nav.back() })
         val l = list
@@ -142,7 +151,7 @@ fun SearchScreen(nav: Nav) {
     LaunchedEffect(q) {
         if (q.length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(250)
-        results = withContext(Dispatchers.IO) { app.media.search(q) }
+        results = withContext(Dispatchers.Default) { app.index.refresh(); com.gydlab.gydfile.data.MediaIndex.search(app.index.files.value.orEmpty(), q) }
     }
     Column(Modifier.fillMaxSize()) {
         Bar("Search", onBack = { nav.back() })
@@ -164,11 +173,21 @@ fun SearchScreen(nav: Nav) {
 @Composable
 fun PhotosScreen(nav: Nav) {
     val app = GydFileApp.app
-    var list by remember { mutableStateOf<List<VEntry>?>(null) }
-    LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { app.media.byExtensions(extsOf(Family.IMAGE, Family.VIDEO) - setOf("srt", "cr3", "nef"), 5000) } }
+    val all by app.index.files.collectAsState()
+    LaunchedEffect(Unit) { app.index.refresh() }
+    val list = remember(all) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, extsOf(Family.IMAGE, Family.VIDEO) - setOf("srt", "cr3", "nef")) } }
     val month = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
         Bar("Photos")
+        val saved by app.connections.all.collectAsState()
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip(onClick = { nav.go(Screen.GooglePhotos) }, label = { Text("Google Photos") })
+            AssistChip(onClick = { nav.go(Screen.Similar) }, label = { Text("Similar photos") })
+            AssistChip(onClick = { nav.go(Screen.ScreenSort) }, label = { Text("Sort screenshots and documents") })
+            saved.filter { it.kind != com.gydlab.gydfile.core.vfs.FsKind.LOCAL }.forEach { c ->
+                AssistChip(onClick = { nav.go(Screen.PlacePhotos(c.id)) }, label = { Text(c.title, maxLines = 1) })
+            }
+        }
         val l = list
         when {
             l == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -178,7 +197,7 @@ fun PhotosScreen(nav: Nav) {
                 LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("${l.size} photos and videos on this phone. Clouds and other Google accounts join this timeline in the next phase.",
+                        Text("${l.size} photos and videos on this phone. Tap a place above to see the photos kept there.",
                             color = LocalGyd.current.muted, fontSize = 12.5.sp, modifier = Modifier.padding(4.dp))
                     }
                     groups.forEach { (m, items) ->

@@ -28,7 +28,16 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = run
-        versionName = "0.1.$run"
+        versionName = "0.2.$run"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // Sign-in app IDs for the clouds. Set them as repository secrets, or type them in the app.
+        fun env(name: String) = "\"" + (System.getenv(name) ?: "").replace("\"", "") + "\""
+        buildConfigField("String", "ONEDRIVE_ID", env("GYDFILE_ONEDRIVE_ID"))
+        buildConfigField("String", "DROPBOX_KEY", env("GYDFILE_DROPBOX_KEY"))
+        buildConfigField("String", "BOX_ID", env("GYDFILE_BOX_ID"))
+        buildConfigField("String", "BOX_SECRET", env("GYDFILE_BOX_SECRET"))
+        buildConfigField("String", "PCLOUD_ID", env("GYDFILE_PCLOUD_ID"))
+        buildConfigField("String", "PCLOUD_SECRET", env("GYDFILE_PCLOUD_SECRET"))
     }
 
     signingConfigs {
@@ -51,7 +60,7 @@ android {
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -95,4 +104,17 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    // On-phone picture checks for sorting screenshots, photos of screens and documents (no upload).
+    // The Google Play services versions: the models come with Play services, so the app stays small.
+    implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Subject cut-out in the photo editor, also from Play services (the model isn't in the app).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // The PDF editor: text, pictures, forms, pages and certificate signatures.
+    // It brings an older BouncyCastle (jdk15to18 1.72); GydFile already has the newer one (jdk18on 1.79).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") { exclude(group = "org.bouncycastle") }
 }

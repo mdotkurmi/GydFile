@@ -22,6 +22,9 @@ dependencies {
     api("org.apache.commons:commons-compress:1.27.1") // 7z, TAR, GZ, BZ2, XZ
     api("org.tukaani:xz:1.10")
     api("com.github.junrar:junrar:7.5.5")             // RAR (extract only)
+    // Signing PDFs with a certificate
+    api("org.bouncycastle:bcprov-jdk18on:1.79")
+    api("org.bouncycastle:bcpkix-jdk18on:1.79")
 
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

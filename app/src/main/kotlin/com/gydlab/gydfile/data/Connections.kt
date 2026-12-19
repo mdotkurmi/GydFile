@@ -24,8 +24,10 @@ data class Connection(
     val path: String = "/",
     val secure: Boolean = false,
     val fingerprint: String? = null,
-    /** For Google accounts: the account's email. */
+    /** For Google and other cloud accounts: the account's email. */
     val account: String = "",
+    /** For S3: the bucket's region. */
+    val region: String = "",
 )
 
 class ConnectionStore(private val file: File) {

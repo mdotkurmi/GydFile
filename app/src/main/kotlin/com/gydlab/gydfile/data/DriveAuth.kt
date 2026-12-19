@@ -25,14 +25,25 @@ class DriveAuth(private val context: Context) {
     private val _consent = MutableSharedFlow<PendingIntent>(extraBufferCapacity = 1)
     val consent: SharedFlow<PendingIntent> = _consent
 
-    private fun request(account: String?) = AuthorizationRequest.builder()
-        .setRequestedScopes(listOf(scope))
+    private fun request(account: String?, scopes: List<Scope> = listOf(scope)) = AuthorizationRequest.builder()
+        .setRequestedScopes(scopes)
         .apply { if (!account.isNullOrBlank()) setAccount(Account(account, "com.google")) }
         .build()
 
     /** An access token for [account]. Shows Google's sign-in when needed. */
     suspend fun token(account: String?): String {
         val result = Identity.getAuthorizationClient(context).authorize(request(account)).await()
+        if (result.hasResolution()) {
+            val pi = result.pendingIntent ?: throw IOException("Google sign-in can't start")
+            _consent.tryEmit(pi)
+            throw NeedsConsent(pi)
+        }
+        return result.accessToken ?: throw IOException("Google gave no access")
+    }
+
+    /** A token for [account] with other Google scopes, such as Google Photos'. Shows Google's OK screen when needed. */
+    suspend fun tokenFor(account: String, scopes: List<String>): String {
+        val result = Identity.getAuthorizationClient(context).authorize(request(account, scopes.map { Scope(it) })).await()
         if (result.hasResolution()) {
             val pi = result.pendingIntent ?: throw IOException("Google sign-in can't start")
             _consent.tryEmit(pi)

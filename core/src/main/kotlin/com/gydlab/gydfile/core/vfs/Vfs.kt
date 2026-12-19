@@ -11,6 +11,8 @@ data class VEntry(
     val size: Long,
     val modified: Long,
     val mime: String? = null,
+    /** MD5 of the content when the location reports it (Google Drive, S3), for matching copies without reading them. */
+    val md5: String? = null,
 ) {
     val hidden: Boolean get() = name.startsWith(".")
 }
@@ -19,7 +21,7 @@ data class Space(val total: Long, val free: Long) {
     val used: Long get() = total - free
 }
 
-enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE }
+enum class FsKind { LOCAL, SMB, SFTP, FTP, WEBDAV, GOOGLE_DRIVE, ONEDRIVE, DROPBOX, BOX, PCLOUD, S3, ROOT, MEGA }
 
 /**
  * A place that holds files: phone storage, a NAS, a server or a cloud.
@@ -77,4 +79,12 @@ object VPaths {
         val dot = name.lastIndexOf('.')
         return if (dot > 0) "${name.substring(0, dot)} ($n)${name.substring(dot)}" else "$name ($n)"
     }
+}
+
+/** A link to one file that others can open, and when it stops working (null: until it's turned off). */
+data class ShareLink(val url: String, val expiresAt: Long?, val note: String = "")
+
+/** Locations that can make a link to a file. */
+interface Linkable {
+    suspend fun shareLink(path: String, validSeconds: Long): ShareLink
 }

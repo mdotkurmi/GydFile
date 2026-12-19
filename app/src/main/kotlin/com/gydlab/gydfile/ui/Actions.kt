@@ -27,6 +27,8 @@ fun CoroutineScope.task(failText: String = "That didn't work", block: suspend ()
 fun openEntry(nav: Nav, scope: CoroutineScope, fs: Vfs, e: VEntry, siblings: List<VEntry> = emptyList()) {
     val t = FileTypes.of(e.name)
     when {
+        com.gydlab.gydfile.core.eng.Gerber.isGerberLike(e.name) -> nav.go(Screen.Pcb(fs.id, e))
+        com.gydlab.gydfile.ui.screens.looksLikeBom(e.name) -> nav.go(Screen.Bom(fs.id, e))
         t.viewer == Viewer.ARCHIVE && t.family != com.gydlab.gydfile.core.types.Family.APP -> nav.go(Screen.Archive(fs.id, e))
         t.viewer != Viewer.NONE && t.viewer != Viewer.HEX -> nav.go(Screen.View(fs.id, e, siblings.filter { !it.isDir }))
         else -> when (GydFileApp.app.openWith.forName(e.name)) {
@@ -43,6 +45,7 @@ fun openEntry(nav: Nav, scope: CoroutineScope, fs: Vfs, e: VEntry, siblings: Lis
 suspend fun trashEntries(fs: Vfs, entries: List<VEntry>) {
     val app = GydFileApp.app
     val items = app.bin.trash(fs, entries)
+    if (fs.kind == FsKind.LOCAL) app.index.forget(entries.map { it.path })
     app.journal.add(
         "Moved ${if (items.size == 1) entries[0].name else "${items.size} items"} to the recycle bin",
         fs.title + " · kept for ${app.bin.keepDays} days",
@@ -59,7 +62,7 @@ suspend fun renameEntry(fs: Vfs, e: VEntry, newName: String): VEntry {
 val Vfs.icon: String
     get() = when (kind) {
         FsKind.LOCAL -> if (id == "local") com.gydlab.gydfile.ui.icons.GI.folder else com.gydlab.gydfile.ui.icons.GI.sd
-        FsKind.GOOGLE_DRIVE, FsKind.WEBDAV -> com.gydlab.gydfile.ui.icons.GI.cloud
+        FsKind.GOOGLE_DRIVE, FsKind.WEBDAV, FsKind.ONEDRIVE, FsKind.DROPBOX, FsKind.BOX, FsKind.PCLOUD, FsKind.S3, FsKind.MEGA -> com.gydlab.gydfile.ui.icons.GI.cloud
         else -> com.gydlab.gydfile.ui.icons.GI.server
     }
 
@@ -71,4 +74,11 @@ val Vfs.kindName: String
         FsKind.FTP -> "FTP server"
         FsKind.WEBDAV -> "WebDAV"
         FsKind.GOOGLE_DRIVE -> "Google Drive"
+        FsKind.ONEDRIVE -> "OneDrive"
+        FsKind.DROPBOX -> "Dropbox"
+        FsKind.BOX -> "Box"
+        FsKind.PCLOUD -> "pCloud"
+        FsKind.S3 -> "S3 storage"
+        FsKind.ROOT -> "Root"
+        FsKind.MEGA -> "MEGA"
     }
