@@ -53,6 +53,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gydlab.gydfile.GydFileApp
@@ -237,11 +239,12 @@ fun GooglePhotosScreen(nav: Nav) {
     var fromToken by remember { mutableStateOf("") }
     var copyTo by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
 
     fun pick() {
         val acc = from ?: return
         status = "Opening Google Photos…"
-        scope.task("Couldn't open Google Photos") {
+        scope.launch(Dispatchers.IO) {
             try {
                 val token = app.drive.tokenFor(acc, listOf(GooglePhotos.SCOPE_PICK))
                 fromToken = token
@@ -255,9 +258,18 @@ fun GooglePhotosScreen(nav: Nav) {
                 picked = gp.picked(session.id)
                 gp.endPicking(session.id)
             } catch (e: DriveAuth.NeedsConsent) {
-                throw IllegalStateException("Google needs your OK first; allow it and press Pick again")
+                problem = "Google needs your OK first. Allow it, then press Pick photos again."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                problem = explainGoogle(e.message ?: e.javaClass.simpleName)
             } finally { status = null }
         }
+    }
+    problem?.let { p ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { problem = null }, title = { Text("Google Photos didn't open") },
+            text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(p, fontSize = 13.sp, modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) } },
+            confirmButton = { TextButton(onClick = { problem = null }) { Text("OK") } })
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -378,4 +390,19 @@ private fun copyToPlace(fs: Vfs, token: String, items: List<GooglePhotos.Picked>
             withContext(Dispatchers.Main) { toast("Copied $n photos to ${fs.title}, folder Google Photos") }
         } finally { onStatus(null) }
     }
+}
+
+/** Google's error in plain words first, then its own full message, so the cause is never cut off. */
+internal fun explainGoogle(raw: String): String {
+    val r = raw.lowercase()
+    val plain = when {
+        "has not been used in project" in r || "service_disabled" in r || "is disabled" in r ->
+            "This Google API is turned off in your Google Cloud project. In Google Cloud, open APIs and services, turn on the Google Photos Picker API (and the Photos Library API for copying to another account), wait a few minutes, then try again."
+        "insufficient" in r && "scope" in r ->
+            "Google gave GydFile less access than it needs. In your Google Cloud project, add the Google Photos scopes on the OAuth consent screen (Data access), then sign in to the account again."
+        "access_denied" in r || "not a test user" in r || "has not completed the google verification" in r ->
+            "This Google account isn't on the app's tester list. In Google Cloud, add it under the OAuth consent screen's test users."
+        else -> null
+    }
+    return listOfNotNull(plain, "What Google said:\n$raw").joinToString("\n\n")
 }
