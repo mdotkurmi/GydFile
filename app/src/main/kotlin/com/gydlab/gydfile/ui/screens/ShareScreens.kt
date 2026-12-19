@@ -123,7 +123,7 @@ fun ShareLinkDialog(fs: Vfs, e: VEntry, onDismiss: () -> Unit) {
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) { QrImage(l.url) }
                     SelectionContainer { Text(l.url, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
-                    Text(if (l.expiresAt != null) "Works until ${dateTime(l.expiresAt)}" else "Works until you stop sharing it", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(l.expiresAt?.let { "Works until ${dateTime(it)}" } ?: "Works until you stop sharing it", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     if (l.note.isNotBlank()) Text(l.note, color = g.muted, fontSize = 12.sp)
                 }
             }
