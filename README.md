@@ -77,6 +77,16 @@ The design and the full feature plan were agreed before this code was written.
   Pictures/Documents (undo from Activity). Pictures are checked on the phone with Google ML Kit's image labels and
   text reader, which Google Play services downloads once; the pictures aren't uploaded.
 
+## Added in phase 5
+
+- **Picture previews**: photos and videos show a small preview in every file list instead of an icon.
+- **Remembered lists**: the phone's file list, Insights, duplicates and cloud photo lists are kept between visits; only what changed since is read again (Android's media change counter).
+- **Quiet background check**: every few hours, when the battery isn't low, GydFile scans storage, finds duplicates, fingerprints photos for "Similar photos" and sorts screenshots, on one low-priority thread with rests. Checksums and verdicts are remembered per file, so later runs only read new or changed files. It can be turned off at the bottom of Insights.
+- **PDF editor** (Edit on any PDF): add text, place a drawn signature, white-out, highlight, fill forms (and lock the answers), turn, move and delete pages, add pages from another PDF, undo every step. Saved as a new copy.
+- **Sign with a certificate**, the way Adobe Acrobat does (adbe.pkcs7.detached, with a visible stamp): bring in a .p12 / .pfx certificate or make your own. Your own certificate signs properly, but Adobe Reader shows "identity unknown" until the reader trusts its public part (Share public part). Certificates on a USB token can't be used from a phone.
+- **Office editor** (Edit on .docx, .xlsx, .pptx): change the words in Word paragraphs (add and delete lines), Excel cells (formulas shown; a typed value replaces one), and PowerPoint text. Fonts, styles, tables and pictures stay as they are. New Word and Excel files from the Files menu.
+- **Photo editor**: crop with set shapes (square, 4:5, 16:9 and more) and straighten; 13 sliders (exposure, brightness, contrast, highlights, shadows, saturation, vibrance, warmth, tint, fade, vignette, sharpen, grain); 15 filters with strength; one-tap auto fix; pen and marker; blur or pixelate to hide faces and number plates; text and stickers you can drag; subject cut-out on the phone (see-through PNG, white or colour background, blurred background, colour pop); borders and square framing; undo, redo and hold-to-compare; save size, JPEG/PNG/WebP and quality, with the location left out by default.
+
 ## Install on a phone
 
 GitHub builds the app on every change. The newest build of the main branch is at

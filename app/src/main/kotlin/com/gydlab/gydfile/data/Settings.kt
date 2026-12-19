@@ -31,6 +31,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("sorter", true)
         set(v) = p.edit().putBoolean("sorter", v).apply()
 
+    /** The slow background check that keeps Insights, duplicates and photo tools ready. */
+    var backgroundChecks: Boolean
+        get() = p.getBoolean("bgchecks", true)
+        set(v) = p.edit().putBoolean("bgchecks", v).apply()
+
     /** File types the person asked not to flag with "No app". */
     var quietTypes: Set<String>
         get() = p.getStringSet("quiet", emptySet()) ?: emptySet()

@@ -155,7 +155,9 @@ fun SimilarScreen(nav: Nav) {
         sets = withContext(Dispatchers.Default) {
             val photos = app.media.byExtensions(setOf("jpg", "jpeg", "png", "heic", "webp"), 4000)
             total = photos.size
-            val prints = photos.mapNotNull { e -> runCatching { printOf(e) }.getOrNull().also { done++ } }
+            // Fingerprints are remembered per photo, so only new photos are read again.
+            val prints = photos.mapNotNull { e -> runCatching { com.gydlab.gydfile.data.PhotoMemos.print(e) }.getOrNull().also { done++ } }
+            com.gydlab.gydfile.data.PhotoMemos.prints.save(keep = photos.map { it.path }.toHashSet())
             SimilarPhotos.group(prints)
         }
         sets?.forEach { s -> s.photos.filter { it != s.best }.forEach { remove.add(it.path) } }
@@ -215,24 +217,6 @@ fun SimilarScreen(nav: Nav) {
     }
 }
 
-/** Fingerprint of a phone photo from a small decoded copy. */
-private fun printOf(e: VEntry): PhotoPrint? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(e.path, bounds)
-    if (bounds.outWidth <= 0) return null
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 96 && bounds.outHeight / (sample * 2) >= 96) sample *= 2
-    val bmp = BitmapFactory.decodeFile(e.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    fun gray(b: Bitmap): IntArray = IntArray(b.width * b.height).also { px ->
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        for (i in px.indices) { val c = px[i]; px[i] = ((c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114) / 1000 }
-    }
-    val tiny = Bitmap.createScaledBitmap(bmp, 9, 8, true)
-    val mid = Bitmap.createScaledBitmap(bmp, 64, 64, true)
-    val print = PhotoPrint(e.path, SimilarPhotos.dHash(gray(tiny)), bounds.outWidth, bounds.outHeight, e.size, SimilarPhotos.sharpness(gray(mid), 64, 64))
-    bmp.recycle(); tiny.recycle(); mid.recycle()
-    return print
-}
 
 /**
  * Google Photos: pick photos in Google's own picker, then copy them to another Google account or

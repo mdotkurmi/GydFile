@@ -97,4 +97,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Subject cut-out in the photo editor, also from Play services (the model isn't in the app).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // The PDF editor: text, pictures, forms, pages and certificate signatures.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }

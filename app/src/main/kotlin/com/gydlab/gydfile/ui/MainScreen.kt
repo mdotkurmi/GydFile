@@ -150,6 +150,9 @@ fun MainScreen(open: String?) {
                 Screen.Root -> RootScreen(nav, files)
                 Screen.CrossDups -> CrossDupScreen(nav)
                 Screen.ScreenSort -> ScreenSortScreen(nav)
+                is Screen.PdfEdit -> PdfEditScreen(nav, s)
+                is Screen.OfficeEdit -> OfficeEditScreen(nav, s)
+                Screen.Certificates -> CertificatesScreen(nav)
             }
         }
     }

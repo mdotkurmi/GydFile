@@ -74,14 +74,6 @@ import java.io.File
 private val folders = mapOf(PicKind.SCREENSHOT to "Pictures/Screenshots", PicKind.SCREEN_PHOTO to "Pictures/Photos of screens", PicKind.DOCUMENT to "Pictures/Documents")
 private val titles = mapOf(PicKind.SCREENSHOT to "Screenshots", PicKind.SCREEN_PHOTO to "Photos of screens", PicKind.DOCUMENT to "Pictures of documents")
 
-private fun screenSizes(c: Context): List<Pair<Int, Int>> {
-    val out = mutableListOf<Pair<Int, Int>>()
-    val wm = c.getSystemService(WindowManager::class.java)
-    if (Build.VERSION.SDK_INT >= 30) wm.maximumWindowMetrics.bounds.let { out += it.width() to it.height() }
-    @Suppress("DEPRECATION") DisplayMetrics().also { wm.defaultDisplay.getRealMetrics(it) }.let { out += it.widthPixels to it.heightPixels }
-    c.resources.displayMetrics.let { out += it.widthPixels to it.heightPixels }
-    return out.distinct()
-}
 
 /** Sorts screenshots, camera photos of screens and pictures of documents out of the camera roll. */
 @Composable
@@ -102,36 +94,15 @@ fun ScreenSortScreen(nav: Nav) {
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.4f).build())
             val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             try {
-                val root = app.locations.internal.root
-                val skip = folders.values.map { "$root/$it/".lowercase() }
-                val pics = app.media.byExtensions(setOf("jpg", "jpeg", "png", "heic", "webp"), 6000).filter { e ->
-                    val p = e.path.lowercase()
-                    (p.startsWith("$root/dcim/".lowercase()) || p.startsWith("$root/pictures/".lowercase())) && skip.none { p.startsWith(it) }
-                }
-                val screens = screenSizes(context)
+                val pics = com.gydlab.gydfile.data.PhotoMemos.sortable(app, folders.values)
+                val screens = com.gydlab.gydfile.data.PhotoMemos.screenSizes(context)
                 val out = ArrayList<PicVerdict>()
                 pics.forEachIndexed { i, e ->
                     progress = "Looking at ${i + 1} of ${pics.size}"
-                    val f = File(e.path)
-                    val exif = runCatching { ExifInterface(f.path) }.getOrNull()
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }
-                    val info = PicInfo(f.path, f.name, bounds.outWidth, bounds.outHeight, exif?.getAttribute(ExifInterface.TAG_MAKE)?.takeIf { it.isNotBlank() },
-                        exif?.getAttribute(ExifInterface.TAG_EXPOSURE_TIME) != null, app.media.ownerApp(f.path))
-                    var verdict = ScreenSorter.judge(info, screens)
-                    if (verdict.kind == PicKind.PHOTO && lookInside && (info.cameraMake != null || info.hasExposure)) {
-                        val bmp = small(f) ?: return@forEachIndexed
-                        try {
-                            val img = InputImage.fromBitmap(bmp, 0)
-                            val labels = runCatching { labeler.process(img).await().associate { it.text to it.confidence } }.onFailure { checksMissing = true }.getOrNull()
-                            val text = runCatching { reader.process(img).await() }.onFailure { checksMissing = true }.getOrNull()
-                            if (labels != null || text != null) {
-                                val lines = text?.textBlocks?.sumOf { it.lines.size } ?: 0
-                                verdict = ScreenSorter.judge(info, screens, labels.orEmpty(), text?.text?.count { !it.isWhitespace() } ?: 0, lines)
-                            }
-                        } finally { bmp.recycle() }
-                    }
+                    val verdict = com.gydlab.gydfile.data.PhotoMemos.judge(app, File(e.path), screens, lookInside, labeler, reader) { checksMissing = true } ?: return@forEachIndexed
                     if (verdict.kind != PicKind.PHOTO) out += verdict
                 }
+                com.gydlab.gydfile.data.PhotoMemos.sorts.save()
                 found = out
                 picked.addAll(out.filter { it.kind == PicKind.SCREENSHOT || it.confidence >= 0.75f }.map { it.info.path })
             } finally { progress = null; labeler.close(); reader.close() }
@@ -219,12 +190,3 @@ fun ScreenSortScreen(nav: Nav) {
     }
 }
 
-/** A copy of about 640 px on its longer side, enough for the picture checks. */
-private fun small(f: File): Bitmap? {
-    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(f.path, o)
-    if (o.outWidth <= 0) return null
-    var s = 1
-    while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 640) s *= 2
-    return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
-}

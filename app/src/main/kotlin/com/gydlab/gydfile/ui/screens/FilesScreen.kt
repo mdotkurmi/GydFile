@@ -160,6 +160,7 @@ fun FilesScreen(nav: Nav, st: FilesState) {
     var menu by remember { mutableStateOf(false) }
     var places by remember { mutableStateOf(false) }
     var newFolder by remember { mutableStateOf(false) }
+    var newDoc by remember { mutableStateOf<String?>(null) }
 
     st.panes.forEach { p ->
         LaunchedEffect(p.fs.id, p.path, p.refresh, showHidden, sortBy) { p.load(showHidden, sortBy) }
@@ -174,6 +175,10 @@ fun FilesScreen(nav: Nav, st: FilesState) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Change location") }, onClick = { menu = false; places = true })
                     DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; newFolder = true })
+                    if (st.pane.fs.kind == com.gydlab.gydfile.core.vfs.FsKind.LOCAL) {
+                        DropdownMenuItem(text = { Text("New Word document") }, onClick = { menu = false; newDoc = "docx" })
+                        DropdownMenuItem(text = { Text("New Excel sheet") }, onClick = { menu = false; newDoc = "xlsx" })
+                    }
                     SortBy.entries.forEach { s ->
                         DropdownMenuItem(text = { Text("Sort by ${s.name.lowercase()}" + if (s == sortBy) "  ✓" else "") }, onClick = { menu = false; app.settings.setSortBy(s) })
                     }
@@ -211,6 +216,23 @@ fun FilesScreen(nav: Nav, st: FilesState) {
     }
 
     if (places) PlacePicker(onDismiss = { places = false }, onAdd = { places = false; nav.go(Screen.Connections) }) { fs -> places = false; st.pane.show(fs) }
+    newDoc?.let { ext ->
+        TextDialog(if (ext == "docx") "New Word document" else "New Excel sheet", label = "Name", onDismiss = { newDoc = null }) { name ->
+            newDoc = null
+            val p = st.pane
+            scope.task("Couldn't make the file") {
+                val clean = name.trim().removeSuffix(".$ext").ifBlank { "New" }
+                var f = java.io.File(p.path, "$clean.$ext"); var n = 2
+                while (f.exists()) f = java.io.File(p.path, com.gydlab.gydfile.core.vfs.VPaths.numbered("$clean.$ext", n++))
+                if (ext == "docx") com.gydlab.gydfile.core.office.DocxEditor.create(f, listOf("")) else com.gydlab.gydfile.core.office.XlsxEditor.create(f, listOf(listOf("")))
+                announce(f)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    p.refresh++
+                    nav.go(Screen.OfficeEdit(p.fs.id, com.gydlab.gydfile.core.vfs.VEntry(f.name, f.path, false, f.length(), f.lastModified())))
+                }
+            }
+        }
+    }
     if (newFolder) TextDialog("New folder", onDismiss = { newFolder = false }) { name ->
         newFolder = false
         val p = st.pane
