@@ -22,7 +22,7 @@ The design and the full feature plan were agreed before this code was written.
 - **Make room:** suggests what to move to a NAS, SD card or cloud with space, and what to delete.
 - **Download sorter:** Download is split into Private, Work and Public. New downloads are asked about in a
   notification, and GydFile learns the answers (by the app that saved the file, its type and its name).
-- **File icons:** an icon for about 140 file types, the software each file belongs to, and a No app flag
+- **File icons:** an icon for about 125 file types, the software each file belongs to, and a No app flag
   when nothing on the phone opens it, with ways to deal with it.
 - **Viewers:** photos and videos (swipe and zoom), audio, PDF, Word, Excel, CSV, PowerPoint text,
   text and code, and hex for anything else.
