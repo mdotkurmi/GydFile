@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,8 @@ fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> 
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { GIcon(GI.back) } },
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+        // The screen already leaves room for the status bar, so the bar adds none of its own.
+        windowInsets = WindowInsets(0, 0, 0, 0),
     )
 }
 
