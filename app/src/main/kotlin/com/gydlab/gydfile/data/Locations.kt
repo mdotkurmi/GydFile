@@ -27,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap
 /** Every place GydFile can open: phone storage, SD cards and USB drives, and saved connections. */
 class Locations(private val context: Context, private val store: ConnectionStore, private val drive: DriveAuth, private val clouds: CloudAuth) {
     val internal = LocalFs(Environment.getExternalStorageDirectory().absolutePath, "local", "Internal storage")
+    /** Copies of files other apps hand over that only they can read. */
+    val opened = LocalFs(File(context.filesDir, "opened").absolutePath, "opened", "Opened from another app")
     private val open = ConcurrentHashMap<String, Vfs>()
 
     /** SD cards and USB drives that are plugged in now. */
@@ -78,6 +80,7 @@ class Locations(private val context: Context, private val store: ConnectionStore
 
     fun get(id: String): Vfs? {
         if (id == internal.id) return internal
+        if (id == opened.id) return opened
         volumes().firstOrNull { it.id == id }?.let { return it }
         return store.get(id)?.let { forConnection(it) }
     }

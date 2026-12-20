@@ -202,6 +202,9 @@ fun FilesScreen(nav: Nav, st: FilesState) {
             }
         }
 
+        if (st.pane.selected.isNotEmpty()) SelectTopBar(st.pane.selected.size, st.pane.entries.size,
+            onAll = { st.pane.selected.clear(); st.pane.selected.addAll(st.pane.entries.map { it.path }) },
+            onNone = { st.pane.selected.clear() })
         if (st.dual) {
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 st.panes.forEachIndexed { i, p ->
@@ -247,13 +250,20 @@ fun FilesScreen(nav: Nav, st: FilesState) {
 @Composable
 private fun Pane(nav: Nav, st: FilesState, p: PaneState, active: Boolean, modifier: Modifier, onFocus: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var choosePlace by remember { mutableStateOf(false) }
     val border = if (active && st.dual) MaterialTheme.colorScheme.primary else Color.Transparent
     Column(modifier.clip(RoundedCornerShape(18.dp)).border(2.dp, border, RoundedCornerShape(18.dp)).clickable(onClick = onFocus)) {
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GIcon(p.fs.icon, size = 18.dp)
+            // Tap the place to switch this side to the phone, an SD card or USB drive, or any cloud or server.
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).background(LocalGyd.current.priSoft).clickable { onFocus(); choosePlace = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                GIcon(p.fs.icon, size = 16.dp)
+                Spacer(Modifier.width(4.dp))
+                Text("▾", fontSize = 12.sp)
+            }
             Spacer(Modifier.width(6.dp))
             p.trail.forEachIndexed { i, (_, name) ->
                 if (i > 0) Text(" › ", color = LocalGyd.current.muted, fontSize = 13.sp)
@@ -292,6 +302,7 @@ private fun Pane(nav: Nav, st: FilesState, p: PaneState, active: Boolean, modifi
             }
         }
     }
+    if (choosePlace) PlacePicker(onDismiss = { choosePlace = false }, onAdd = { choosePlace = false; nav.go(Screen.Connections) }) { fs -> choosePlace = false; p.show(fs) }
 }
 
 @Composable
@@ -306,6 +317,7 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
     var compress by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    var pickTarget by remember { mutableStateOf<Boolean?>(null) }
     val local = p.fs.kind == FsKind.LOCAL
 
     Surface(Modifier.fillMaxWidth().padding(10.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.onSurface) {
@@ -331,12 +343,19 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
             Box {
                 B(GI.more, "More") { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    val one = items.singleOrNull()?.takeIf { !it.isDir }
+                    if (one != null) {
+                        DropdownMenuItem(text = { Text("Open with…") }, onClick = { more = false; openWithChooser(scope, p.fs, one) })
+                        if (isInstaller(one.name)) DropdownMenuItem(text = { Text("Install") }, onClick = { more = false; installApk(scope, p.fs, one) })
+                        editorFor(p.fs, one)?.let { ed -> DropdownMenuItem(text = { Text("Edit") }, onClick = { more = false; p.selected.clear(); nav.go(ed) }) }
+                    }
+                    DropdownMenuItem(text = { Text("Copy to…") }, onClick = { more = false; pickTarget = false })
+                    DropdownMenuItem(text = { Text("Move to…") }, onClick = { more = false; pickTarget = true })
                     if (items.size == 1) DropdownMenuItem(text = { Text("Rename") }, onClick = { more = false; rename = true })
                     if (local) DropdownMenuItem(text = { Text("Compress") }, onClick = { more = false; compress = true })
                     if (items.size == 1) DropdownMenuItem(text = { Text("Details") }, onClick = { more = false; info = true })
                     if (items.size == 1 && !items[0].isDir && p.fs is com.gydlab.gydfile.core.vfs.Linkable)
                         DropdownMenuItem(text = { Text("Make a link") }, onClick = { more = false; linkFor = items[0] })
-                    DropdownMenuItem(text = { Text("Select all") }, onClick = { more = false; p.selected.clear(); p.selected.addAll(p.entries.map { it.path }) })
                 }
             }
         }
@@ -365,6 +384,13 @@ private fun SelectionBar(nav: Nav, st: FilesState) {
         }
     }
     if (info && items.size == 1) InfoDialog(p.fs, items[0]) { info = false }
+    pickTarget?.let { move ->
+        FolderPickerDialog(if (move) "Move ${items.size} item(s) to" else "Copy ${items.size} item(s) to", onDismiss = { pickTarget = null }) { toFs, toPath, toName ->
+            pickTarget = null
+            startCopy(p.fs, items, toFs, toPath, move, p.path, toName) { st.refreshAll() }
+            p.selected.clear()
+        }
+    }
     linkFor?.let { e -> ShareLinkDialog(p.fs, e) { linkFor = null } }
 }
 

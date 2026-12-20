@@ -45,6 +45,40 @@ data class Cut(val mode: CutMode, val color: Int, val mask: Bitmap) : PhotoStep
 enum class FrameKind(val label: String) { BORDER("Border"), SQUARE_BLUR("Square, blurred"), SQUARE_PLAIN("Square, plain") }
 data class Frame(val kind: FrameKind, val width: Float, val color: Int) : PhotoStep
 
+/** Another photo (or the subject cut from it) placed on this one. [x], [y] are its centre and [w] its width, as fractions. */
+data class Layer(val pic: Bitmap, val x: Float, val y: Float, val w: Float, val angle: Float, val opacity: Float = 1f) : PhotoStep
+
+/** Colour averages and spread of a photo, per red, green and blue, for matching another photo's colours to it. */
+data class ColorStats(val mean: FloatArray, val std: FloatArray) {
+    companion object {
+        fun of(b: Bitmap): ColorStats {
+            val k = 200f / max(b.width, b.height)
+            val s = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).roundToInt().coerceAtLeast(1), (b.height * k).roundToInt().coerceAtLeast(1), true) else b
+            val px = IntArray(s.width * s.height).also { s.getPixels(it, 0, s.width, 0, 0, s.width, s.height) }
+            if (s !== b) s.recycle()
+            val sum = DoubleArray(3); val sq = DoubleArray(3); var n = 0
+            for (c in px) {
+                if ((c ushr 24) < 128) continue
+                val r = (c shr 16 and 255).toDouble(); val g = (c shr 8 and 255).toDouble(); val bl = (c and 255).toDouble()
+                sum[0] += r; sum[1] += g; sum[2] += bl; sq[0] += r * r; sq[1] += g * g; sq[2] += bl * bl; n++
+            }
+            if (n == 0) return ColorStats(floatArrayOf(128f, 128f, 128f), floatArrayOf(50f, 50f, 50f))
+            val mean = FloatArray(3) { (sum[it] / n).toFloat() }
+            val std = FloatArray(3) { kotlin.math.sqrt((sq[it] / n - mean[it] * mean[it]).coerceAtLeast(1.0)).toFloat() }
+            return ColorStats(mean, std)
+        }
+    }
+}
+
+/** Takes on the colours and contrast of another photo, by [strength] (0 to 1). */
+data class Match(val ref: ColorStats, val strength: Float) : PhotoStep
+
+/** The subject of this photo put in front of another photo. */
+data class Backdrop(val bg: Bitmap, val mask: Bitmap) : PhotoStep
+
+/** Several steps at once, such as edits pasted from another photo. */
+data class Many(val steps: List<PhotoStep>) : PhotoStep
+
 /** Applies each change, the same way on the preview and the full photo. */
 object PhotoRender {
     fun apply(src: Bitmap, step: PhotoStep): Bitmap = when (step) {
@@ -54,6 +88,54 @@ object PhotoRender {
         is Words -> words(src, step.items)
         is Cut -> cut(src, step)
         is Frame -> frame(src, step)
+        is Layer -> layer(src, step)
+        is Match -> match(src, step)
+        is Backdrop -> backdrop(src, step)
+        is Many -> step.steps.fold(src) { acc, st -> apply(acc, st).also { if (it !== acc && acc !== src) acc.recycle() } }
+    }
+
+    fun layer(src: Bitmap, l: Layer): Bitmap {
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        val w = l.w * src.width; val h = w * l.pic.height / l.pic.width
+        val m = Matrix().apply {
+            postScale(w / l.pic.width, h / l.pic.height)
+            postTranslate(-w / 2, -h / 2)
+            postRotate(l.angle)
+            postTranslate(l.x * src.width, l.y * src.height)
+        }
+        c.drawBitmap(l.pic, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { alpha = (l.opacity * 255).roundToInt() })
+        return out
+    }
+
+    fun match(src: Bitmap, m: Match): Bitmap {
+        val own = ColorStats.of(src)
+        // Each channel c becomes c + s * (full - c), where full = aFull * c + bFull moves its mean and spread to the other photo's.
+        val aFull = FloatArray(3) { (m.ref.std[it] / own.std[it]).coerceIn(0.4f, 2.5f) }
+        val a = FloatArray(3) { 1f + (aFull[it] - 1f) * m.strength }
+        val b = FloatArray(3) { m.strength * (m.ref.mean[it] - aFull[it] * own.mean[it]) }
+        val cm = ColorMatrix(floatArrayOf(
+            a[0], 0f, 0f, 0f, b[0],
+            0f, a[1], 0f, 0f, b[1],
+            0f, 0f, a[2], 0f, b[2],
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
+        return out
+    }
+
+    fun backdrop(src: Bitmap, d: Backdrop): Bitmap {
+        val w = src.width; val h = src.height
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        // The new background fills the picture, cut to fit.
+        val k = max(w.toFloat() / d.bg.width, h.toFloat() / d.bg.height)
+        c.drawBitmap(d.bg, Matrix().apply { postScale(k, k); postTranslate((w - d.bg.width * k) / 2, (h - d.bg.height * k) / 2) }, Paint(Paint.FILTER_BITMAP_FLAG))
+        val subject = cut(src, Cut(CutMode.CLEAR, 0, d.mask))
+        c.drawBitmap(subject, 0f, 0f, null)
+        subject.recycle()
+        return out
     }
 
     fun geo(src: Bitmap, g: Geo, withCrop: Boolean = true): Bitmap {

@@ -126,12 +126,14 @@ fun DownloadsScreen(nav: Nav) {
                     Switch(sorterOn, { sorterOn = it; app.settings.sorterOn = it })
                 }
             }
-            Section(if (unsorted.isEmpty()) "Nothing to sort" else "${unsorted.size} not sorted yet")
+            Section(if (unsorted.isEmpty()) "Nothing to sort" else "${unsorted.size} not sorted yet · long-press to sort", "All downloads") {
+                nav.go(Screen.FileList("All downloads", dir.walkTopDown().filter { it.isFile && !it.name.startsWith(".") }.map { it.entry() }.sortedByDescending { it.modified }.toList()))
+            }
             if (unsorted.isEmpty()) Empty("Every download is in Private, Work or Public")
             else Block {
                 unsorted.forEach { f ->
                     val e = f.entry()
-                    EntryRow(e, onLongClick = { openEntry(nav, scope, app.locations.internal, e) }) { asking = f }
+                    EntryRow(e, onLongClick = { asking = f }) { openEntry(nav, scope, app.locations.internal, e) }
                 }
             }
             val rules = app.sorter.rules()

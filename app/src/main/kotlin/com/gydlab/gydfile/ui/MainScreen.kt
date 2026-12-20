@@ -116,6 +116,7 @@ fun MainScreen(open: String?) {
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalFiles provides files) {
             when (val s = current) {
                 Screen.Home -> HomeScreen(nav, files)
                 Screen.Files -> FilesScreen(nav, files)
@@ -153,7 +154,10 @@ fun MainScreen(open: String?) {
                 is Screen.PdfEdit -> PdfEditScreen(nav, s)
                 is Screen.OfficeEdit -> OfficeEditScreen(nav, s)
                 Screen.Certificates -> CertificatesScreen(nav)
+                Screen.Recent -> RecentScreen(nav)
+                is Screen.VideoEdit -> VideoEditScreen(nav, s)
             }
+          }
         }
     }
 }

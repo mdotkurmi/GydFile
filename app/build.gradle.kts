@@ -117,4 +117,11 @@ dependencies {
     // The PDF editor: text, pictures, forms, pages and certificate signatures.
     // It brings an older BouncyCastle (jdk15to18 1.72); GydFile already has the newer one (jdk18on 1.79).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") { exclude(group = "org.bouncycastle") }
+    // The video editor: trimming, joining, sound, speed, turning, cropping, filters and text, done on the phone by Media3.
+    val media3 = "1.5.1"
+    implementation("androidx.media3:media3-transformer:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
 }
