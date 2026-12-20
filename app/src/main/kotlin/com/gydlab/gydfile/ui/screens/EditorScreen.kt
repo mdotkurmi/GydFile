@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +85,85 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 
-private enum class Tool(val label: String) { CROP("Crop"), ADJUST("Adjust"), LOOKS("Filters"), AUTO("Auto"), DRAW("Draw"), TEXT("Text"), CUT("Cut-out"), FRAME("Frame") }
+private enum class Tool(val label: String) {
+    CROP("Crop"), ADJUST("Adjust"), LOOKS("Filters"), AUTO("Auto"), DRAW("Draw"), TEXT("Text"), CUT("Cut-out"),
+    LAYER("Add a photo"), MATCH("Match colours"), COPY("Copy edits"), FRAME("Frame"),
+}
+
+/**
+ * Edits copied from one photo, to paste on another photo or on many at once from the Photos tab.
+ * Only the looks travel (light, colour, filters, matched colours and frames), not crops or drawings.
+ */
+object PhotoClipboard {
+    var edits by mutableStateOf<List<PhotoStep>?>(null)
+
+    fun portable(steps: List<PhotoStep>): List<PhotoStep> = steps.flatMap { if (it is Many) it.steps else listOf(it) }
+        .filter { it is Tone || it is Frame || it is Match }
+
+    /** Makes an edited copy of each photo beside it; returns how many were done. */
+    suspend fun applyTo(photos: List<com.gydlab.gydfile.core.vfs.VEntry>): Int {
+        val steps = edits ?: return 0
+        var n = 0
+        for (e in photos) {
+            val f = File(e.path)
+            var img = decode(f, 4096) ?: continue
+            val out = PhotoRender.apply(img, Many(steps))
+            if (out !== img) img.recycle()
+            img = out
+            val target = editOutput("local", e, "edited", "jpg", picture = true)
+            target.outputStream().use { img.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            img.recycle()
+            runCatching {
+                val old = ExifInterface(f.path); val new = ExifInterface(target.path)
+                listOf(ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL).forEach { t -> old.getAttribute(t)?.let { new.setAttribute(t, it) } }
+                new.saveAttributes()
+            }
+            announce(target); n++
+        }
+        return n
+    }
+}
+
+/** Reads a picture another app hands over (the photo picker), no bigger than [maxSide]. */
+private fun decodeUri(uri: android.net.Uri, maxSide: Int): Bitmap? {
+    val cr = GydFileApp.app.contentResolver
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+    var sample = 1
+    while (max(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2
+    var bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+    if (max(bmp.width, bmp.height) > maxSide) {
+        val k = maxSide.toFloat() / max(bmp.width, bmp.height)
+        bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+    }
+    val deg = runCatching { cr.openInputStream(uri)?.use { ExifInterface(it).rotationDegrees } ?: 0 }.getOrDefault(0)
+    return if (deg == 0) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(deg.toFloat()) }, true)
+}
+
+/** The subject's outline (white where the subject is), found on the phone by Google Play services. */
+private suspend fun subjectMask(b: Bitmap): Bitmap {
+    val seg = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
+    try {
+        val r = runCatching { seg.process(InputImage.fromBitmap(b, 0)).await() }.getOrElse {
+            throw IllegalStateException("Google Play services is still getting the cut-out tool ready. Try again in a minute")
+        }
+        val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("No subject found")
+        buf.rewind()
+        val px = IntArray(b.width * b.height)
+        for (i in px.indices) { val a = (buf.get().coerceIn(0f, 1f) * 255).toInt(); px[i] = (a shl 24) or 0xFFFFFF }
+        return Bitmap.createBitmap(px, b.width, b.height, Bitmap.Config.ARGB_8888)
+    } finally { seg.close() }
+}
+
+/** [src] with everything but its subject see-through, cut to the subject's edges. */
+private fun subjectOnly(src: Bitmap, mask: Bitmap): Bitmap {
+    val cut = PhotoRender.cut(src, Cut(CutMode.CLEAR, 0, mask))
+    val px = IntArray(cut.width * cut.height).also { cut.getPixels(it, 0, cut.width, 0, 0, cut.width, cut.height) }
+    var l = cut.width; var t = cut.height; var r = -1; var bt = -1
+    for (y in 0 until cut.height) for (x in 0 until cut.width) if ((px[y * cut.width + x] ushr 24) > 40) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > bt) bt = y }
+    if (r < l || bt < t) return cut
+    return Bitmap.createBitmap(cut, l, t, r - l + 1, bt - t + 1).also { if (it !== cut) cut.recycle() }
+}
 
 private val palette = listOf(0xFFFFFF, 0x111522, 0xE03131, 0xF59F00, 0xFFE81A, 0x2F9E44, 0x1E5EFF, 0x9C36B5, 0xF783AC)
 private val stickers = listOf("😀", "😂", "😍", "🥳", "👍", "🔥", "❤️", "⭐", "✅", "📌", "🎉", "🙏")
@@ -174,6 +253,27 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
     var frameWidth by remember { mutableFloatStateOf(0.04f) }
     var frameColor by remember { mutableIntStateOf(0xFFFFFF) }
     var shown by remember { mutableStateOf<Bitmap?>(null) }
+    var layer by remember { mutableStateOf<Layer?>(null) }
+    var matchRef by remember { mutableStateOf<ColorStats?>(null) }
+    var matchThumb by remember { mutableStateOf<Bitmap?>(null) }
+    var matchStrength by remember { mutableFloatStateOf(0.8f) }
+    var backdropBg by remember { mutableStateOf<Bitmap?>(null) }
+    var pickFor by remember { mutableStateOf("") }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val purpose = pickFor
+        scope.task("Couldn't read that photo") {
+            val bmp = decodeUri(uri, if (purpose == "match") 400 else 1600) ?: throw IllegalStateException("Not a photo")
+            withContext(Dispatchers.Main) {
+                when (purpose) {
+                    "layer" -> layer = Layer(bmp, 0.5f, 0.5f, 0.45f, 0f)
+                    "match" -> { matchRef = ColorStats.of(bmp); matchThumb = bmp }
+                    "backdrop" -> backdropBg = bmp
+                }
+            }
+        }
+    }
+    fun pick(purpose: String) { pickFor = purpose; picker.launch("image/*") }
     var soft by remember { mutableStateOf<Bitmap?>(null) }
     var blocks by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -194,14 +294,16 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
         Tool.LOOKS -> Tone(look.adjust.scaled(lookStrength)).takeIf { look != Look.ORIGINAL }
         Tool.DRAW -> Strokes(lines.toList()).takeIf { lines.isNotEmpty() }
         Tool.TEXT -> Words(texts.toList()).takeIf { texts.isNotEmpty() }
-        Tool.CUT -> mask?.let { Cut(cutMode, cutColor, it) }
+        Tool.CUT -> mask?.let { m -> backdropBg?.let { Backdrop(it, m) } ?: Cut(cutMode, cutColor, m) }
         Tool.FRAME -> Frame(frameKind, frameWidth, frameColor)
+        Tool.LAYER -> layer
+        Tool.MATCH -> matchRef?.let { Match(it, matchStrength) }
         else -> null
     }
 
     fun resetDrafts() {
         geo = Geo(); ratio = null; adjust = Adjust(); look = Look.ORIGINAL; lookStrength = 1f
-        lines.clear(); texts.clear(); selectedText = -1; mask = null
+        lines.clear(); texts.clear(); selectedText = -1; mask = null; layer = null; matchRef = null; matchThumb = null; backdropBg = null
         soft?.recycle(); blocks?.recycle(); soft = null; blocks = null
     }
 
@@ -239,7 +341,7 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
     fun redoStep() { redo.removeLastOrNull()?.let { st -> commit(st, keepRedo = true) } }
 
     // Live preview of the open tool (crop shows the whole turned photo with the crop box over it).
-    LaunchedEffect(tool, geo, adjust, look, lookStrength, lines.size, mask, cutMode, cutColor, frameKind, frameWidth, frameColor, base, soft, blocks) {
+    LaunchedEffect(tool, geo, adjust, look, lookStrength, lines.size, mask, cutMode, cutColor, frameKind, frameWidth, frameColor, base, soft, blocks, layer, matchRef, matchStrength, backdropBg) {
         val b = base ?: return@LaunchedEffect
         delay(40)
         shown = withContext(Dispatchers.Default) {
@@ -249,8 +351,10 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
                     Tool.ADJUST -> if (adjust.isNeutral) null else PhotoRender.tone(b, adjust)
                     Tool.LOOKS -> if (look == Look.ORIGINAL) null else PhotoRender.tone(b, look.adjust.scaled(lookStrength))
                     Tool.DRAW -> if (lines.isEmpty()) null else PhotoRender.strokes(b, lines.toList(), soft, blocks)
-                    Tool.CUT -> mask?.let { PhotoRender.cut(b, Cut(cutMode, cutColor, it)) }
+                    Tool.CUT -> mask?.let { m -> backdropBg?.let { PhotoRender.backdrop(b, Backdrop(it, m)) } ?: PhotoRender.cut(b, Cut(cutMode, cutColor, m)) }
                     Tool.FRAME -> PhotoRender.frame(b, Frame(frameKind, frameWidth, frameColor))
+                    Tool.LAYER -> layer?.let { PhotoRender.layer(b, it) }
+                    Tool.MATCH -> matchRef?.let { PhotoRender.match(b, Match(it, matchStrength)) }
                     else -> null
                 }
             }.getOrNull()
@@ -261,18 +365,19 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
         val b = base ?: return
         busy = true
         scope.task("Couldn't find the subject") {
-            val seg = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
+            try { val m = subjectMask(b); withContext(Dispatchers.Main) { mask = m } } finally { busy = false }
+        }
+    }
+
+    /** Keeps only the person, pet or thing of the added photo, so it can be put on this one. */
+    fun cutLayer() {
+        val l = layer ?: return
+        busy = true
+        scope.task("Couldn't find the subject") {
             try {
-                val r = runCatching { seg.process(InputImage.fromBitmap(b, 0)).await() }.getOrElse {
-                    throw IllegalStateException("Google Play services is still getting the cut-out tool ready. Try again in a minute")
-                }
-                val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("No subject found")
-                buf.rewind()
-                val px = IntArray(b.width * b.height)
-                for (i in px.indices) { val a = (buf.get().coerceIn(0f, 1f) * 255).toInt(); px[i] = (a shl 24) or 0xFFFFFF }
-                val m = Bitmap.createBitmap(px, b.width, b.height, Bitmap.Config.ARGB_8888)
-                withContext(Dispatchers.Main) { mask = m }
-            } finally { seg.close(); busy = false }
+                val only = subjectOnly(l.pic, subjectMask(l.pic))
+                withContext(Dispatchers.Main) { layer = l.copy(pic = only) }
+            } finally { busy = false }
         }
     }
 
@@ -329,6 +434,7 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
                     Tool.CROP -> CropOverlay(geo.crop, ratio?.let { r -> r / aspect }) { geo = geo.copy(crop = it) }
                     Tool.DRAW -> DrawOverlay(brush, ink, brushSize) { lines.add(it) }
                     Tool.TEXT -> TextOverlay(texts, selectedText, { selectedText = it }) { i, item -> texts[i] = item }
+                    Tool.LAYER -> layer?.let { l -> LayerOverlay(l) { layer = it } }
                     else -> {}
                 }
             }
@@ -438,9 +544,58 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CutMode.entries.forEach { m -> FilterChip(cutMode == m, { cutMode = m }, { Text(m.label) }) }
                         }
-                        if (cutMode == CutMode.COLOR) Colours(cutColor) { cutColor = it }
-                        if (cutMode == CutMode.CLEAR) Text("Saved as a PNG so the background stays see-through.", color = g.muted, fontSize = 12.sp)
+                        if (backdropBg == null) {
+                            if (cutMode == CutMode.COLOR) Colours(cutColor) { cutColor = it }
+                            if (cutMode == CutMode.CLEAR) Text("Saved as a PNG so the background stays see-through.", color = g.muted, fontSize = 12.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { pick("backdrop") }) { Text(if (backdropBg == null) "Put another photo behind" else "Different photo behind") }
+                            if (backdropBg != null) TextButton(onClick = { backdropBg = null }) { Text("Remove it") }
+                        }
                     }
+                }
+                Tool.LAYER -> {
+                    val l = layer
+                    if (l == null) {
+                        Text("Put another photo, or just the person or thing in it, on this one.", fontSize = 13.sp)
+                        OutlinedButton(onClick = { pick("layer") }) { Text("Choose a photo") }
+                    } else {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(enabled = !busy, onClick = { cutLayer() }) { Text("Keep only its subject") }
+                            OutlinedButton(onClick = { pick("layer") }) { Text("Another photo") }
+                        }
+                        Text("Drag to move; pinch to resize and turn.", color = g.muted, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Size", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                            Slider(l.w, { layer = l.copy(w = it) }, valueRange = 0.05f..1.5f, modifier = Modifier.weight(1f))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("See-through", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                            Slider(1f - l.opacity, { layer = l.copy(opacity = 1f - it) }, valueRange = 0f..0.9f, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Tool.MATCH -> {
+                    if (matchRef == null) {
+                        Text("Give this photo the colours and light of another photo, such as one from the same trip or a look you like.", fontSize = 13.sp)
+                        OutlinedButton(onClick = { pick("match") }) { Text("Choose the photo to match") }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            matchThumb?.let { Image(it.asImageBitmap(), "Matched photo", Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) }
+                            Text("Strength", fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                            Slider(matchStrength, { matchStrength = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
+                        }
+                        TextButton(onClick = { pick("match") }) { Text("Match a different photo") }
+                    }
+                }
+                Tool.COPY -> {
+                    val mine = PhotoClipboard.portable(steps)
+                    Text("Copy this photo's light, colours, filters and frame, then paste them on another photo. To do many photos at once, long-press them in Photos and tap Paste copied edits.", fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = mine.isNotEmpty(), onClick = { PhotoClipboard.edits = mine; toast("Copied ${mine.size} edit(s)"); tool = null }) { Text("Copy edits") }
+                        OutlinedButton(enabled = PhotoClipboard.edits != null && !busy, onClick = { PhotoClipboard.edits?.let { commit(Many(it)) } }) { Text("Paste copied edits") }
+                    }
+                    if (mine.isEmpty()) Text("Adjust, use a filter, match colours or add a frame first.", color = g.muted, fontSize = 12.sp)
                 }
                 Tool.FRAME -> {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -469,6 +624,26 @@ fun EditorScreen(nav: Nav, s: Screen.Editor) {
     }
     if (saveDialog) SavePhotoDialog(steps.any { it is Cut && it.mode == CutMode.CLEAR }, { saveDialog = false }) { side, fmt, q, strip -> save(side, fmt, q, strip) }
     if (leave) ConfirmDialog("Leave without saving?", "Your edits to this photo haven't been saved.", "Leave", { leave = false }) { leave = false; steps.clear(); results.clear(); nav.back() }
+}
+
+/** Moves, resizes and turns an added photo with the fingers. */
+@Composable
+private fun LayerOverlay(l: Layer, onChange: (Layer) -> Unit) {
+    val latest by androidx.compose.runtime.rememberUpdatedState(l)
+    Canvas(Modifier.fillMaxSize().pointerInput(Unit) {
+        detectTransformGestures { _, pan, zoom, rotation ->
+            val c = latest
+            onChange(c.copy(x = (c.x + pan.x / size.width).coerceIn(0f, 1f), y = (c.y + pan.y / size.height).coerceIn(0f, 1f),
+                w = (c.w * zoom).coerceIn(0.05f, 1.5f), angle = c.angle + rotation))
+        }
+    }) {
+        val w = l.w * size.width; val h = w * l.pic.height / l.pic.width
+        drawContext.canvas.nativeCanvas.apply {
+            save(); translate(l.x * size.width, l.y * size.height); rotate(l.angle)
+            drawRect(-w / 2, -h / 2, w / 2, h / 2, android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f; color = 0xFF1E5EFF.toInt() })
+            restore()
+        }
+    }
 }
 
 /** The biggest centred crop of the given shape; [r] is width over height as fractions of the picture's sides. */

@@ -271,7 +271,7 @@ fun DuplicatesScreen(nav: Nav) {
         if (list == null) { Empty(if (scan == null) "Scanning storage first…" else "Comparing files…"); return@Column }
         if (list.isEmpty()) { Empty("No duplicates found"); return@Column }
         val chosen = list.flatMap { it.files }.filter { it.path in remove }
-        Text("${list.size} groups. A copy in its original folder (not WhatsApp, Telegram or Download) is kept.", color = LocalGyd.current.muted, fontSize = 13.sp,
+        Text("${list.size} groups. A copy in its original folder (not WhatsApp, Telegram or Download) is kept. Tap a name to view it; tick the copies to remove.", color = LocalGyd.current.muted, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
             list.take(300).forEach { g ->
@@ -283,7 +283,7 @@ fun DuplicatesScreen(nav: Nav) {
                                 if (f.path in remove) remove.remove(f.path) else remove.add(f.path)
                             }) {
                                 Checkbox(f.path in remove, { if (it) remove.add(f.path) else remove.remove(f.path) })
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f).clickable { com.gydlab.gydfile.ui.openEntry(nav, scope, app.locations.internal, f.entry(), g.files.map { it.entry() }) }) {
                                     Text(f.name, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(File(f.path).parent?.removePrefix(app.locations.internal.root) ?: "", fontSize = 12.sp, color = LocalGyd.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }

@@ -96,16 +96,17 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
             IconButton(onClick = {
                 scope.task("Couldn't share") { val f = app.materializer.local(fs, current); withContext(Dispatchers.Main) { app.openWith.share(listOf(f)) } }
             }) { GIcon(GI.share) }
-            IconButton(onClick = {
-                scope.task("Couldn't open") { val f = app.materializer.local(fs, current); withContext(Dispatchers.Main) { app.openWith.openOutside(f) } }
-            }) { GIcon(GI.move) }
-            if (FileTypes.of(current.name).viewer == Viewer.IMAGE && FileTypes.extensionOf(current.name) in setOf("jpg", "jpeg", "png", "webp", "heic", "bmp"))
-                IconButton(onClick = { nav.go(Screen.Editor(fs.id, current)) }) { GIcon(GI.pen) }
-            if (FileTypes.extensionOf(current.name) == "pdf")
-                androidx.compose.material3.TextButton(onClick = { nav.go(Screen.PdfEdit(fs.id, current)) }) { Text("Edit") }
-            if (FileTypes.extensionOf(current.name) in setOf("docx", "xlsx", "pptx"))
-                androidx.compose.material3.TextButton(onClick = { nav.go(Screen.OfficeEdit(fs.id, current)) }) { Text("Edit") }
-            IconButton(onClick = { info = true }) { GIcon(GI.info) }
+            com.gydlab.gydfile.ui.screens.editorFor(fs, current)?.let { ed ->
+                androidx.compose.material3.TextButton(onClick = { nav.go(ed) }) { Text("Edit") }
+            }
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = { menu = true }) { GIcon(GI.more) }
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; com.gydlab.gydfile.ui.screens.openWithChooser(scope, fs, current) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; info = true })
+                }
+            }
         }
         val local by produceState<File?>(null, current) { value = runCatching { withContext(Dispatchers.IO) { app.materializer.local(fs, current) } }.getOrNull() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -182,35 +183,25 @@ private fun Player(f: File) {
 
 @Composable
 private fun Pdf(f: File) {
-    val state = remember(f) { runCatching { PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)) } }
-    val r = state.getOrNull()
-    if (r == null) { Empty("Couldn't open this PDF: ${state.exceptionOrNull()?.message}"); return }
-    DisposableEffect(r) { onDispose { runCatching { r.close() } } }
-    LazyColumn(Modifier.fillMaxSize().background(LocalGyd.current.line), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("${r.pageCount} pages", color = LocalGyd.current.muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp)) }
-        itemsIndexed(List(r.pageCount) { it }) { _, i -> PdfPage(r, i) }
+    val src = remember(f) { PdfSource(f) }
+    DisposableEffect(src) { onDispose { src.close() } }
+    if (src.error != null) { Empty("Couldn't open this PDF: ${src.error}"); return }
+    PinchZoom(Modifier.fillMaxSize().background(LocalGyd.current.line)) { scale ->
+        val width = pdfRenderWidth(scale)
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("${src.pageCount} pages · pinch or use + to zoom", color = LocalGyd.current.muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp)) }
+            itemsIndexed(List(src.pageCount) { it }) { _, i -> PdfPage(src, i, width) }
+        }
     }
 }
 
 @Composable
-private fun PdfPage(r: PdfRenderer, i: Int) {
-    val bmp by produceState<Bitmap?>(null, r, i) {
-        value = withContext(Dispatchers.IO) {
-            synchronized(r) {
-                r.openPage(i).use { p ->
-                    val w = 1200
-                    val h = (w.toFloat() * p.height / p.width).toInt()
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        b.eraseColor(android.graphics.Color.WHITE)
-                        p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    }
-                }
-            }
-        }
-    }
+private fun PdfPage(src: PdfSource, i: Int, width: Int) {
+    val aspect = remember(src, i) { src.aspect(i) }
+    val bmp by produceState<Bitmap?>(null, src, i, width) { value = withContext(Dispatchers.IO) { src.render(i, width) } }
     val b = bmp
-    if (b == null) Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White))
-    else Image(b.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+    if (b == null) Box(Modifier.fillMaxWidth().aspectRatio(aspect).background(Color.White))
+    else Image(b.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height), contentScale = ContentScale.FillBounds)
 }
 
 @Composable

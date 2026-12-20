@@ -51,6 +51,24 @@ class OpenWith(private val context: Context) {
         }
     }
 
+    /**
+     * Hands an APK to Android's package installer. If GydFile isn't yet allowed to install apps,
+     * Android's own settings page for that opens first.
+     */
+    fun install(file: File) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(context, "Allow GydFile to install apps, then tap the APK again", Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri(file), "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(i) } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "This phone's installer couldn't open ${file.name}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun share(files: List<File>) {
         val uris = ArrayList(files.map { uri(it) })
         val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(FileTypes.of(files[0].name).mime)

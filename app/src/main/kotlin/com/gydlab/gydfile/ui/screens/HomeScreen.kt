@@ -170,8 +170,8 @@ fun HomeScreen(nav: Nav, files: FilesState) {
                 }
             }
             if (recent.isNotEmpty()) {
-                Section("Recent", "History") { nav.tab(Screen.Activity) }
-                Block { recent.forEach { e -> EntryRow(e, onClick = { openEntry(nav, scope, app.locations.internal, e, recent) }) } }
+                Section("Recent", "See all") { nav.go(Screen.Recent) }
+                Block { recent.forEach { e -> EntryRow(e, onLongClick = { nav.go(Screen.Recent) }, onClick = { openEntry(nav, scope, app.locations.internal, e, recent) }) } }
             }
             Spacer(Modifier.height(20.dp))
         }

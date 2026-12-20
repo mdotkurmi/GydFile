@@ -40,6 +40,26 @@ class MediaQueries(private val context: Context) {
     fun search(text: String, limit: Int = 300): List<VEntry> =
         query("${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?", arrayOf("%$text%"), "${MediaStore.MediaColumns.DATE_MODIFIED} DESC", limit)
 
+    /**
+     * When each photo and video was taken, by path. Copied or downloaded photos keep the camera's
+     * date here even when the file itself is newer, so the timeline puts them in the right month.
+     */
+    @Suppress("DEPRECATION")
+    fun takenDates(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA, "datetaken"),
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (1, 3)", null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val path = c.getString(0) ?: continue
+                    val t = c.getLong(1)
+                    if (t > 0) out[path] = t
+                }
+            }
+        }
+        return out
+    }
+
     /** The app that saved a file, when Android knows it (Android 10 and later). */
     @Suppress("DEPRECATION")
     fun ownerApp(path: String): String? {

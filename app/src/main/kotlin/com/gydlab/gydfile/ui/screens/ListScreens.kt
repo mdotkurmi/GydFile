@@ -83,69 +83,53 @@ import java.util.Locale
 @Composable
 fun CategoryScreen(nav: Nav, s: Screen.Category) {
     val app = GydFileApp.app
-    val scope = rememberCoroutineScope()
     val all by app.index.files.collectAsState()
     LaunchedEffect(s) { app.index.refresh() }
     val list = remember(all, s) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, s.extensions) } }
     Column(Modifier.fillMaxSize()) {
         Bar(s.title, onBack = { nav.back() })
         val l = list
-        when {
-            l == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            l.isEmpty() -> Empty("No files of this kind")
-            else -> {
-                Text("${l.size} files · ${Sizes.human(l.sumOf { it.size })}", color = LocalGyd.current.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
-                LazyColumn(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(LocalGyd.current.line), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    items(l, key = { it.path }) { e ->
-                        EntryRow(e, subtitle = "${FileTypes.of(e.name).belongsTo} · ${Sizes.human(e.size)} · ${File(e.path).parentFile?.name ?: ""}") {
-                            openEntry(nav, scope, app.locations.internal, e, l)
-                        }
-                    }
-                }
-            }
-        }
+        if (l == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
+        Text("${l.size} files · ${Sizes.human(l.sumOf { it.size })} · long-press to choose", color = LocalGyd.current.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        ChoosableList(nav, app.locations.internal, l, Modifier.weight(1f), empty = "No files of this kind",
+            subtitle = { e -> "${FileTypes.of(e.name).belongsTo} · ${Sizes.human(e.size)} · ${File(e.path).parentFile?.name ?: ""}" })
     }
 }
 
-/** A list handed over by another screen (large files, junk, and so on), with delete. */
+/** Recently changed files on the phone, newest first, with choosing and actions. */
+@Composable
+fun RecentScreen(nav: Nav) {
+    val app = GydFileApp.app
+    val all by app.index.files.collectAsState()
+    LaunchedEffect(Unit) { app.index.refresh() }
+    val list = remember(all) { all?.let { com.gydlab.gydfile.data.MediaIndex.recent(it, 500) } }
+    Column(Modifier.fillMaxSize()) {
+        Bar("Recent", onBack = { nav.back() })
+        val l = list
+        if (l == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
+        Text("The ${l.size} newest files · long-press to choose", color = LocalGyd.current.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        ChoosableList(nav, app.locations.internal, l, Modifier.weight(1f), empty = "No recent files",
+            subtitle = { e -> "${Sizes.human(e.size)} · ${com.gydlab.gydfile.ui.dateTime(e.modified)} · ${File(e.path).parentFile?.name ?: ""}" })
+    }
+}
+
+/** A list handed over by another screen (large files, junk, and so on): tap to view, long-press to choose. */
 @Composable
 fun FileListScreen(nav: Nav, s: Screen.FileList) {
     val app = GydFileApp.app
-    val scope = rememberCoroutineScope()
-    val gone = remember { mutableStateListOf<String>() }
-    val selected = remember { mutableStateListOf<String>() }
-    val list = s.files.filter { it.path !in gone }
     Column(Modifier.fillMaxSize()) {
         Bar(s.title, onBack = { nav.back() })
         if (s.note.isNotEmpty()) Text(s.note, color = LocalGyd.current.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
-        Text("${list.size} files · ${Sizes.human(list.sumOf { it.size })}", color = LocalGyd.current.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        LazyColumn(Modifier.weight(1f).padding(12.dp).clip(RoundedCornerShape(18.dp)).background(LocalGyd.current.line), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            items(list, key = { it.path }) { e ->
-                val sel = e.path in selected
-                EntryRow(e, selected = sel, selecting = true, subtitle = "${Sizes.human(e.size)} · ${File(e.path).parent ?: ""}",
-                    onClick = { if (sel) selected.remove(e.path) else selected.add(e.path) },
-                    onLongClick = { openEntry(nav, scope, app.locations.internal, e) })
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { if (selected.size == list.size) selected.clear() else { selected.clear(); selected.addAll(list.map { it.path }) } }, Modifier.weight(1f)) {
-                Text(if (selected.size == list.size && list.isNotEmpty()) "Select none" else "Select all")
-            }
-            Button(enabled = selected.isNotEmpty(), onClick = {
-                val pick = list.filter { it.path in selected }
-                scope.task("Couldn't delete") {
-                    trashEntries(app.locations.internal, pick)
-                    gone.addAll(pick.map { it.path }); selected.clear()
-                }
-            }, modifier = Modifier.weight(1f)) { Text("Move ${Sizes.human(list.filter { it.path in selected }.sumOf { it.size })} to bin") }
-        }
+        Text("${s.files.size} files · ${Sizes.human(s.files.sumOf { it.size })} · tap to view, long-press to choose", color = LocalGyd.current.muted, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        ChoosableList(nav, app.locations.internal, s.files, Modifier.weight(1f), empty = "Nothing left here",
+            subtitle = { e -> "${Sizes.human(e.size)} · ${File(e.path).parent?.removePrefix(app.locations.internal.root) ?: ""}" })
     }
 }
 
 @Composable
 fun SearchScreen(nav: Nav) {
     val app = GydFileApp.app
-    val scope = rememberCoroutineScope()
     var q by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<VEntry>>(emptyList()) }
     LaunchedEffect(q) {
@@ -157,64 +141,10 @@ fun SearchScreen(nav: Nav) {
         Bar("Search", onBack = { nav.back() })
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp), placeholder = { Text("File name") },
             leadingIcon = { GIcon(GI.search) }, singleLine = true, shape = RoundedCornerShape(50))
-        Text("Searching phone storage. Search in clouds and servers comes in the next phase.", color = LocalGyd.current.muted, fontSize = 12.sp,
+        Text("Searching phone storage. Long-press results to choose them.", color = LocalGyd.current.muted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
-        LazyColumn(Modifier.fillMaxSize().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(LocalGyd.current.line), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            items(results, key = { it.path }) { e ->
-                EntryRow(e, subtitle = "${FileTypes.of(e.name).belongsTo} · ${File(e.path).parent?.removePrefix(app.locations.internal.root) ?: ""}") {
-                    openEntry(nav, scope, app.locations.internal, e, results)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun PhotosScreen(nav: Nav) {
-    val app = GydFileApp.app
-    val all by app.index.files.collectAsState()
-    LaunchedEffect(Unit) { app.index.refresh() }
-    val list = remember(all) { all?.let { com.gydlab.gydfile.data.MediaIndex.byExtensions(it, extsOf(Family.IMAGE, Family.VIDEO) - setOf("srt", "cr3", "nef")) } }
-    val month = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
-    Column(Modifier.fillMaxSize()) {
-        Bar("Photos")
-        val saved by app.connections.all.collectAsState()
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { nav.go(Screen.GooglePhotos) }, label = { Text("Google Photos") })
-            AssistChip(onClick = { nav.go(Screen.Similar) }, label = { Text("Similar photos") })
-            AssistChip(onClick = { nav.go(Screen.ScreenSort) }, label = { Text("Sort screenshots and documents") })
-            saved.filter { it.kind != com.gydlab.gydfile.core.vfs.FsKind.LOCAL }.forEach { c ->
-                AssistChip(onClick = { nav.go(Screen.PlacePhotos(c.id)) }, label = { Text(c.title, maxLines = 1) })
-            }
-        }
-        val l = list
-        when {
-            l == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            l.isEmpty() -> Empty("No photos or videos on this phone yet")
-            else -> {
-                val groups = l.groupBy { month.format(Date(it.modified)) }
-                LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("${l.size} photos and videos on this phone. Tap a place above to see the photos kept there.",
-                            color = LocalGyd.current.muted, fontSize = 12.5.sp, modifier = Modifier.padding(4.dp))
-                    }
-                    groups.forEach { (m, items) ->
-                        item(span = { GridItemSpan(maxLineSpan) }) { Section(m) }
-                        items(items, key = { it.path }) { e ->
-                            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(LocalGyd.current.line)
-                                .clickable { nav.go(Screen.View(app.locations.internal.id, e, l)) }) {
-                                AsyncImage(model = File(e.path), contentDescription = e.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                if (FileTypes.isVideo(e.name)) Box(Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)).padding(3.dp)) {
-                                    GIcon(GI.play, size = 12.dp, tint = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        ChoosableList(nav, app.locations.internal, results, Modifier.weight(1f), empty = if (q.length < 2) "Type at least two letters" else "Nothing found",
+            subtitle = { e -> "${FileTypes.of(e.name).belongsTo} · ${File(e.path).parent?.removePrefix(app.locations.internal.root) ?: ""}" })
     }
 }
 

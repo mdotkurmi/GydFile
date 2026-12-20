@@ -56,7 +56,7 @@ import java.io.File
 fun editOutput(fsId: String, entry: VEntry, tag: String, ext: String, picture: Boolean = false): File {
     val app = GydFileApp.app
     val fs = app.locations.get(fsId)
-    val beside = if (fs?.kind == FsKind.LOCAL) File(entry.path).parentFile?.takeIf { it.canWrite() } else null
+    val beside = if (fs?.kind == FsKind.LOCAL && fsId != "opened") File(entry.path).parentFile?.takeIf { it.canWrite() } else null
     val dir = beside ?: (if (picture) File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "GydFile edits")
         else File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "GydFile")).apply { mkdirs() }
     val base = entry.name.substringBeforeLast('.').removeSuffix(" ($tag)") + " ($tag).$ext"

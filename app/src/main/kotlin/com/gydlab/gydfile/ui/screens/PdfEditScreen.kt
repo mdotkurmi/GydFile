@@ -98,6 +98,9 @@ private enum class PdfMode(val label: String, val hint: String) {
 
 private class Stamp(val id: Identity, val reason: String, val location: String, val drawn: Boolean)
 
+/** A signature or stamp waiting to be placed: shown on the page, can be dragged, then placed with a tap on Place. */
+private data class Placing(val page: Int, val fx: Float, val fy: Float, val width: Float, val aspect: Float, val stamp: Boolean)
+
 /** GydFile's own PDF editor: text, a drawn signature, white-out, highlight, forms, pages, and signing with a certificate. */
 @Composable
 fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
@@ -120,6 +123,7 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
     var signDialog by remember { mutableStateOf(false) }
     var stamp by remember { mutableStateOf<Stamp?>(null) }
     var leave by remember { mutableStateOf(false) }
+    var placing by remember { mutableStateOf<Placing?>(null) }
 
     LaunchedEffect(s) {
         withContext(Dispatchers.IO) {
@@ -168,7 +172,7 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
         }
     }
 
-    fun onTap(page: Int, fx: Float, fy: Float) {
+    fun placeStamp(page: Int, fx: Float, fy: Float) {
         val st = stamp
         if (st != null) {
             val src = current ?: return
@@ -181,17 +185,28 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
                     withContext(Dispatchers.Main) {
                         history.clear()
                         toast("Signed by ${st.id.name} and saved as ${out.name}")
-                        nav.back()
+                        // Show the signed copy, so the stamp can be seen straight away.
+                        nav.replace(Screen.View("local", com.gydlab.gydfile.core.vfs.VEntry(out.name, out.path, false, out.length(), out.lastModified())))
                     }
                 } finally { busy = false }
             }
-            return
         }
+    }
+
+    fun onTap(page: Int, fx: Float, fy: Float) {
+        if (stamp != null) { placing = Placing(page, fx, fy, 0.42f, 3.2f, stamp = true); return }
         when (mode) {
             PdfMode.TEXT -> textAt = Triple(page, fx, fy)
-            PdfMode.SIGN -> mySig?.let { b -> step("place the signature") { a, d -> PdfOps.addImage(a, d, page, fx, fy, sigWidth, b) } } ?: run { pad = true }
+            PdfMode.SIGN -> mySig?.let { b -> placing = Placing(page, fx, fy, sigWidth, b.width.toFloat() / b.height, stamp = false) } ?: run { pad = true }
             else -> {}
         }
+    }
+
+    fun confirmPlace() {
+        val pl = placing ?: return
+        placing = null
+        if (pl.stamp) placeStamp(pl.page, pl.fx, pl.fy)
+        else mySig?.let { b -> step("place the signature") { a, d -> PdfOps.addImage(a, d, pl.page, pl.fx, pl.fy, pl.width, b) } }
     }
 
     fun onDrag(page: Int, a: Offset, b: Offset) {
@@ -215,10 +230,22 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
         val st = stamp
         Card(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Column {
+                val pl = placing
+                if (pl != null) {
+                    Text("Drag the box to where it should go. Pinch to zoom for a closer look.", fontSize = 13.sp)
+                    if (!pl.stamp) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Size", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                        Slider(pl.width, { placing = pl.copy(width = it); sigWidth = it }, valueRange = 0.08f..0.6f, modifier = Modifier.weight(1f))
+                    }
+                    Row {
+                        TextButton(onClick = { placing = null }) { Text("Cancel") }
+                        androidx.compose.material3.Button(onClick = { confirmPlace() }) { Text(if (pl.stamp) "Sign here" else "Place here") }
+                    }
+                } else
                 Text(if (st != null) "Tap the page where the signature stamp goes. It will be signed by ${st.id.name}." else mode.hint, fontSize = 13.sp)
                 if (existing.isNotEmpty() && st == null) Text("Already signed by ${existing.joinToString { it.name ?: "someone" }}. Any change shows that signature as broken in Adobe Reader.",
                     color = g.warn, fontSize = 12.sp)
-                if (st != null) TextButton(onClick = { stamp = null }) { Text("Cancel signing") }
+                if (st != null && placing == null) TextButton(onClick = { stamp = null }) { Text("Cancel signing") }
             }
         }
         if (mode == PdfMode.SIGN && st == null) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,7 +259,7 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
         val file = current
         Box(Modifier.weight(1f).fillMaxWidth().background(g.line)) {
             if (file == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else EditablePages(file, version, mode, st != null, ::onTap, ::onDrag,
+            else EditablePages(file, version, mode, st != null, placing, mySig, { placing = it }, ::onTap, ::onDrag,
                 onTurn = { p -> step("turn the page") { a, b -> PdfOps.turnPage(a, b, p) } },
                 onMove = { p, to -> step("move the page") { a, b -> PdfOps.movePage(a, b, p, to) } },
                 onDelete = { p -> step("delete the page") { a, b -> PdfOps.deletePage(a, b, p) } })
@@ -262,24 +289,26 @@ fun PdfEditScreen(nav: Nav, s: Screen.PdfEdit) {
 }
 
 @Composable
-private fun EditablePages(file: File, version: Int, mode: PdfMode, placing: Boolean,
+private fun EditablePages(file: File, version: Int, mode: PdfMode, signing: Boolean, placing: Placing?, sig: Bitmap?, onMovePlacing: (Placing) -> Unit,
                           onTap: (Int, Float, Float) -> Unit, onDrag: (Int, Offset, Offset) -> Unit,
                           onTurn: (Int) -> Unit, onMove: (Int, Int) -> Unit, onDelete: (Int) -> Unit) {
-    val state = remember(version) { runCatching { PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) } }
-    val r = state.getOrNull()
-    if (r == null) { Empty("Couldn't show this PDF: ${state.exceptionOrNull()?.message}"); return }
-    DisposableEffect(r) { onDispose { runCatching { r.close() } } }
-    val count = remember(r) { r.pageCount }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
-        items((0 until count).toList(), key = { "$version-$it" }) { i ->
-            Column {
-                EditablePage(r, i, mode, placing, onTap, onDrag)
-                if (mode == PdfMode.PAGES) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Page ${i + 1}", Modifier.weight(1f), fontSize = 13.sp)
-                    TextButton(onClick = { onTurn(i) }) { Text("Turn") }
-                    TextButton(enabled = i > 0, onClick = { onMove(i, i - 1) }) { Text("Up") }
-                    TextButton(enabled = i < count - 1, onClick = { onMove(i, i + 1) }) { Text("Down") }
-                    TextButton(enabled = count > 1, onClick = { onDelete(i) }) { Text("Delete") }
+    val src = remember(version) { com.gydlab.gydfile.ui.viewers.PdfSource(file) }
+    DisposableEffect(src) { onDispose { src.close() } }
+    if (src.error != null) { Empty("Couldn't show this PDF: ${src.error}"); return }
+    val count = src.pageCount
+    com.gydlab.gydfile.ui.viewers.PinchZoom(Modifier.fillMaxSize()) { scale ->
+        val width = com.gydlab.gydfile.ui.viewers.pdfRenderWidth(scale)
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
+            items((0 until count).toList(), key = { "$version-$it" }) { i ->
+                Column {
+                    EditablePage(src, i, width, mode, signing, placing?.takeIf { it.page == i }, sig, onMovePlacing, onTap, onDrag)
+                    if (mode == PdfMode.PAGES) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Page ${i + 1}", Modifier.weight(1f), fontSize = 13.sp)
+                        TextButton(onClick = { onTurn(i) }) { Text("Turn") }
+                        TextButton(enabled = i > 0, onClick = { onMove(i, i - 1) }) { Text("Up") }
+                        TextButton(enabled = i < count - 1, onClick = { onMove(i, i + 1) }) { Text("Down") }
+                        TextButton(enabled = count > 1, onClick = { onDelete(i) }) { Text("Delete") }
+                    }
                 }
             }
         }
@@ -287,29 +316,29 @@ private fun EditablePages(file: File, version: Int, mode: PdfMode, placing: Bool
 }
 
 @Composable
-private fun EditablePage(r: PdfRenderer, i: Int, mode: PdfMode, placing: Boolean, onTap: (Int, Float, Float) -> Unit, onDrag: (Int, Offset, Offset) -> Unit) {
-    val bmp by produceState<Bitmap?>(null, r, i) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                synchronized(r) {
-                    r.openPage(i).use { p ->
-                        val w = 1240; val h = (w.toFloat() * p.height / p.width).toInt()
-                        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(android.graphics.Color.WHITE); p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
-                    }
-                }
-            }.getOrNull()
-        }
-    }
-    val b = bmp
-    if (b == null) { Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White)); return }
+private fun EditablePage(src: com.gydlab.gydfile.ui.viewers.PdfSource, i: Int, width: Int, mode: PdfMode, signing: Boolean, placing: Placing?, sig: Bitmap?,
+                         onMovePlacing: (Placing) -> Unit, onTap: (Int, Float, Float) -> Unit, onDrag: (Int, Offset, Offset) -> Unit) {
+    val aspect = remember(src, i) { src.aspect(i) }
+    val bmp by produceState<Bitmap?>(null, src, i, width) { value = withContext(Dispatchers.IO) { src.render(i, width) } }
+    val latest by androidx.compose.runtime.rememberUpdatedState(placing)
     var dragA by remember { mutableStateOf<Offset?>(null) }
     var dragB by remember { mutableStateOf<Offset?>(null) }
-    val tapping = placing || mode == PdfMode.TEXT || mode == PdfMode.SIGN
-    val dragging = !placing && (mode == PdfMode.COVER || mode == PdfMode.MARK)
-    Box(Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height)) {
-        Image(b.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    val tapping = placing == null && (signing || mode == PdfMode.TEXT || mode == PdfMode.SIGN)
+    val dragging = placing == null && !signing && (mode == PdfMode.COVER || mode == PdfMode.MARK)
+    val b = bmp
+    Box(Modifier.fillMaxWidth().aspectRatio(b?.let { it.width.toFloat() / it.height } ?: aspect).background(Color.White)) {
+        if (b != null) Image(b.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Canvas(Modifier.fillMaxSize()
-            .then(if (tapping) Modifier.pointerInput(mode, placing) { detectTapGestures { o -> onTap(i, o.x / size.width, o.y / size.height) } } else Modifier)
+            .then(if (tapping) Modifier.pointerInput(mode, signing) { detectTapGestures { o -> onTap(i, o.x / size.width, o.y / size.height) } } else Modifier)
+            .then(if (placing != null) Modifier.pointerInput(placing.page, placing.stamp) {
+                // Drag the waiting signature to where it should go.
+                var start: Placing = placing
+                detectDragGestures(onDragStart = { latest?.let { start = it } }, onDrag = { ch, d ->
+                    ch.consume()
+                    start = start.copy(fx = (start.fx + d.x / size.width).coerceIn(0f, 0.98f), fy = (start.fy + d.y / size.height).coerceIn(0f, 0.98f))
+                    onMovePlacing(start)
+                })
+            } else Modifier)
             .then(if (dragging) Modifier.pointerInput(mode) {
                 detectDragGestures(
                     onDragStart = { dragA = it; dragB = it },
@@ -327,6 +356,17 @@ private fun EditablePage(r: PdfRenderer, i: Int, mode: PdfMode, placing: Boolean
                 val tl = Offset(minOf(a.x, e.x), minOf(a.y, e.y)); val sz = Size(kotlin.math.abs(e.x - a.x), kotlin.math.abs(e.y - a.y))
                 drawRect(if (mode == PdfMode.MARK) Color(0x66FFE81A) else Color(0xCCFFFFFF), tl, sz)
                 drawRect(Color(0xFF1E5EFF), tl, sz, style = Stroke(2f))
+            }
+            if (placing != null) {
+                val w = placing.width * size.width
+                val h = w / placing.aspect
+                val tl = Offset(placing.fx * size.width, placing.fy * size.height)
+                drawRect(Color(0x221E5EFF), tl, Size(w, h))
+                if (!placing.stamp && sig != null) {
+                    drawImage(sig.asImageBitmap(), dstOffset = androidx.compose.ui.unit.IntOffset(tl.x.toInt(), tl.y.toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)))
+                }
+                drawRect(Color(0xFF1E5EFF), tl, Size(w, h), style = Stroke(3f))
             }
         }
     }
