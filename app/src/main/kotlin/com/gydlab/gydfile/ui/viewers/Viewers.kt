@@ -110,6 +110,7 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
         }
         val local by produceState<File?>(null, current) { value = runCatching { withContext(Dispatchers.IO) { app.materializer.local(fs, current) } }.getOrNull() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (com.gydlab.gydfile.ui.screens.isInstaller(current.name)) { InstallPage(fs, current); return@Box }
             when (FileTypes.of(current.name).viewer) {
                 Viewer.IMAGE, Viewer.VIDEO -> if (fs.kind == com.gydlab.gydfile.core.vfs.FsKind.LOCAL) MediaPager(images, s.entry) { current = it } else local?.let { MediaOne(it) } ?: Loading()
                 Viewer.AUDIO -> local?.let { Player(it) } ?: Loading()
@@ -123,6 +124,22 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
         }
     }
     if (info) InfoDialog(fs, current) { info = false }
+}
+
+/** An app installer: never shown as bytes, always offered to Android's installer. */
+@Composable
+private fun InstallPage(fs: com.gydlab.gydfile.core.vfs.Vfs, e: VEntry) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(e.path) { com.gydlab.gydfile.ui.screens.installApk(scope, fs, e) }
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        GIcon(GI.apk, size = 72.dp, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Text(e.name, fontSize = 16.sp)
+        Text("Android app · ${Sizes.human(e.size)}", color = LocalGyd.current.muted)
+        Spacer(Modifier.height(16.dp))
+        androidx.compose.material3.Button(onClick = { com.gydlab.gydfile.ui.screens.installApk(scope, fs, e) }) { Text("Install") }
+        androidx.compose.material3.TextButton(onClick = { com.gydlab.gydfile.ui.screens.openWithChooser(scope, fs, e) }) { Text("Open with…") }
+    }
 }
 
 @Composable private fun Loading() = Column { LinearProgressIndicator(Modifier.fillMaxWidth()) }
