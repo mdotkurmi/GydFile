@@ -28,11 +28,17 @@ internal object Xml {
     const val R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     const val PR = "http://schemas.openxmlformats.org/package/2006/relationships"
 
-    fun parse(bytes: ByteArray): Document = DocumentBuilderFactory.newInstance().apply {
-        isNamespaceAware = true
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        isExpandEntityReferences = false
-    }.newDocumentBuilder().parse(bytes.inputStream())
+    fun parse(bytes: ByteArray): Document {
+        // Office files never have a DOCTYPE; refuse one so no outside entity can be read in. Android's
+        // parser doesn't know the setting (and never reads outside entities), so check the bytes ourselves.
+        val head = String(bytes, 0, minOf(bytes.size, 2048), Charsets.UTF_8)
+        if (head.contains("<!DOCTYPE", ignoreCase = true)) throw IOException("This file has an unexpected DOCTYPE")
+        return DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { isExpandEntityReferences = false }
+        }.newDocumentBuilder().parse(bytes.inputStream())
+    }
 
     fun write(doc: Document): ByteArray = ByteArrayOutputStream().also { out ->
         TransformerFactory.newInstance().newTransformer().apply {
