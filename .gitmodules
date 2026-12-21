@@ -1,4 +1,4 @@
 [submodule "gyd-platform"]
 	path = gyd-platform
 	url = https://github.com/mdotkurmi/gyd-platform.git
-	branch = phase3
+	branch = main
