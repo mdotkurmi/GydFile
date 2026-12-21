@@ -13,6 +13,10 @@
         android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Phase 3: read GydCore's memory and write filed documents and warranties to it. Granted
+         with no prompt because GydCore trusts GydFile's certificate (knownCerts). -->
+    <uses-permission android:name="com.gydlab.permission.CORE_READ" />
+    <uses-permission android:name="com.gydlab.permission.CORE_WRITE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -23,6 +27,10 @@
 
     <!-- To tell which app on the phone opens each kind of file. -->
     <queries>
+        <package android:name="com.gydlab.gydcore" />
+        <intent>
+            <action android:name="com.gydlab.core.action.BIND" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
@@ -79,6 +87,12 @@
             android:taskAffinity="com.gydlab.gydfile.open"
             android:excludeFromRecents="false"
             android:windowSoftInputMode="adjustResize">
+            <!-- Phase 3: GydCore's "Open document" link to a file GydFile filed: gydfile://open?path=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="gydfile" android:host="open" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.EDIT" />
@@ -152,6 +166,9 @@
 
         <receiver
             android:name=".work.SortActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".gyd.FileActionReceiver"
             android:exported="false" />
     </application>
 </manifest>

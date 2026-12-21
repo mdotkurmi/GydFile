@@ -60,7 +60,17 @@ android {
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures { compose = true; buildConfig = true; aidl = true }
+
+    // Phase 3: GydFile talks to GydCore through the family contract. GydFile keeps its own signing
+    // key, so it compiles the contract's code in but must not merge the contract's manifest: the
+    // <permission> definitions belong to family-key apps only (GydCore trusts GydFile's certificate
+    // through knownCerts instead). The client classes are Android 12+; callers check the version.
+    sourceSets["main"].java.srcDirs(
+        "../gyd-platform/gyd-contract/src/main/java",
+        "../gyd-platform/gyd-core-client/src/main/java",
+    )
+    sourceSets["main"].aidl.srcDirs("../gyd-platform/gyd-contract/src/main/aidl")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

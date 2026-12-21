@@ -89,6 +89,7 @@ fun MainScreen(open: String?) {
         when (open) {
             "activity" -> nav.tab(Screen.Activity)
             "downloads" -> nav.go(Screen.Downloads)
+            "filed" -> nav.go(Screen.Filed)
             "share" -> nav.go(Screen.Share)
             "connections" -> if (nav.current != Screen.Connections) nav.go(Screen.Connections)
         }
@@ -127,6 +128,7 @@ fun MainScreen(open: String?) {
                 Screen.Search -> SearchScreen(nav)
                 Screen.Connections -> ConnectionsScreen(nav, files)
                 Screen.Downloads -> DownloadsScreen(nav)
+                Screen.Filed -> com.gydlab.gydfile.ui.screens.FiledScreen(nav)
                 Screen.Duplicates -> DuplicatesScreen(nav)
                 Screen.Advisor -> AdvisorScreen(nav)
                 Screen.Bin -> BinScreen(nav)

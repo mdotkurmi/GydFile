@@ -18,6 +18,8 @@ sealed interface Screen {
     data object Duplicates : Screen
     data object Advisor : Screen
     data object Bin : Screen
+    /** Phase 3: documents filed with GydCore, suggestions and warranties. */
+    data object Filed : Screen
     data object Types : Screen
     data class FileList(val title: String, val files: List<VEntry>, val note: String = "") : Screen
     data class View(val fsId: String, val entry: VEntry, val siblings: List<VEntry> = emptyList()) : Screen
