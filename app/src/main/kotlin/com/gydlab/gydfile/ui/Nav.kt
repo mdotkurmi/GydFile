@@ -44,12 +44,14 @@ sealed interface Screen {
     data class PdfEdit(val fsId: String, val entry: VEntry) : Screen
     data class OfficeEdit(val fsId: String, val entry: VEntry) : Screen
     data object Certificates : Screen
+    data object Recent : Screen
+    data class VideoEdit(val fsId: String, val entry: VEntry) : Screen
 }
 
 val tabs = listOf(Screen.Home, Screen.Files, Screen.Photos, Screen.Insights, Screen.Activity)
 
-class Nav {
-    val stack = mutableStateListOf<Screen>(Screen.Home)
+class Nav(start: Screen = Screen.Home) {
+    val stack = mutableStateListOf<Screen>(start)
     val current: Screen get() = stack.last()
     val tab: Screen get() = stack.lastOrNull { it in tabs } ?: Screen.Home
 
