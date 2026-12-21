@@ -65,6 +65,7 @@ class OpenActivity : ComponentActivity() {
     private fun screenFor(i: Intent): Screen? {
         val uri = i.data ?: (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) ?: return null
         val app = GydFileApp.app
+        if (uri.scheme == "gydfile" && onPhone(uri) == null) return null
         val (fsId, file) = onPhone(uri)?.let { "local" to it } ?: ("opened" to copyIn(uri))
         val e = VEntry(file.name, file.path, false, file.length(), file.lastModified())
         val edit = i.action == Intent.ACTION_EDIT
@@ -80,6 +81,8 @@ class OpenActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun onPhone(uri: Uri): File? {
         if (uri.scheme == "file") return uri.path?.let { File(it) }?.takeIf { it.canRead() }
+        // Phase 3: GydCore's link to a document GydFile filed (gydfile://open?path=...).
+        if (uri.scheme == "gydfile") return uri.getQueryParameter("path")?.let { File(it) }?.takeIf { it.isFile && it.canRead() }
         return runCatching {
             contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null

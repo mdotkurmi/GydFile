@@ -79,9 +79,11 @@ class GydFileApp : Application(), ImageLoaderFactory {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_TRANSFERS, "Copies and moves", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CH_SORT, "Sort new downloads", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_FILE, "File documents with GydCore", NotificationManager.IMPORTANCE_DEFAULT))
 
         DownloadWatch.schedule(this)
         FlowWorker.schedule(this)
+        com.gydlab.gydfile.gyd.FilingWorker.schedule(this)
         if (settings.backgroundChecks) com.gydlab.gydfile.work.InsightWorker.schedule(this)
         // The PDF editor's fonts and glyph lists.
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this)
@@ -94,6 +96,7 @@ class GydFileApp : Application(), ImageLoaderFactory {
     companion object {
         const val CH_TRANSFERS = "transfers"
         const val CH_SORT = "sort"
+        const val CH_FILE = "file"
         lateinit var app: GydFileApp; private set
     }
 }

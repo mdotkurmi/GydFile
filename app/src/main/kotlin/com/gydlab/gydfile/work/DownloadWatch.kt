@@ -65,8 +65,13 @@ class DownloadWatch(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result {
         val app = GydFileApp.app
         if (!app.settings.sorterOn) return Result.success()
+        // Phase 3: documents that belong with something in GydCore are offered for filing first;
+        // those are not asked about again here.
+        if (com.gydlab.gydfile.gyd.DocFiler.on) runCatching { com.gydlab.gydfile.gyd.DocFiler.scan(applicationContext) }
+        val filing = com.gydlab.gydfile.gyd.DocFiler.entries.value
+            .filter { it.state != com.gydlab.gydfile.gyd.DocFiler.State.SKIPPED }.map { it.from }.toHashSet()
         val asked = app.settings.askedDownloads
-        val fresh = DownloadSort.unsorted().filter { it.path !in asked && System.currentTimeMillis() - it.lastModified() < 3 * 86_400_000L }
+        val fresh = DownloadSort.unsorted().filter { it.path !in filing && it.path !in asked && System.currentTimeMillis() - it.lastModified() < 3 * 86_400_000L }
         for (f in fresh.take(5)) {
             val info = DownloadSort.info(f)
             val s = app.sorter.suggest(info)

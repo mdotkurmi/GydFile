@@ -126,6 +126,30 @@ fun HomeScreen(nav: Nav, files: FilesState) {
                     }
                 }
             }
+            // Phase 3: documents filed with GydCore, and warranties.
+            if (com.gydlab.gydfile.gyd.GydLink.supported()) {
+                val filing by com.gydlab.gydfile.gyd.DocFiler.entries.collectAsState()
+                LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.gydlab.gydfile.gyd.DocFiler.load(GydFileApp.app) } }
+                val toFile = filing.count { it.state == com.gydlab.gydfile.gyd.DocFiler.State.SUGGESTED }
+                val soon = filing.count { e -> e.warrantyEnds?.let { it - System.currentTimeMillis() in 0..30 * 86_400_000L } == true }
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.clickable { nav.go(Screen.Filed) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(GI.flag, Color(0xFF1C5FD6))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Filed documents and warranties", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                listOfNotNull(
+                                    if (toFile > 0) "$toFile to file" else null,
+                                    if (soon > 0) "$soon ${if (soon == 1) "warranty ends" else "warranties end"} this month" else null,
+                                ).joinToString(" · ").ifEmpty { "Receipts, tickets and invoices, kept with what GydCore remembers" },
+                                color = g.muted, fontSize = 12.5.sp,
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             val tiles = listOf(
                 Triple(GI.img, "Photos", Color(0xFFD6336C)) to { nav.tab(Screen.Photos) },
