@@ -231,7 +231,7 @@ private fun TextView(f: File) {
         }
     }
     val t = text ?: return Loading()
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = true // Gyd Thread look is always dark
     val styled = remember(t, dark) { com.gydlab.gydfile.ui.screens.highlighted(t, f.name, dark) }
     SelectionContainer {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp)) {
@@ -276,8 +276,8 @@ private fun produceHtml(f: File, make: (File) -> String): String? {
 @Composable
 private fun Html(body: String?) {
     if (body == null) return Loading()
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    val css = """body{font-family:sans-serif;font-size:15px;line-height:1.5;margin:14px;color:${if (dark) "#e9edf7" else "#111522"};background:${if (dark) "#0e1322" else "#fff"}}
+    val dark = true // Gyd Thread look is always dark
+    val css = """body{font-family:sans-serif;font-size:15px;line-height:1.5;margin:14px;color:${if (dark) "#e9edf7" else "#111522"};background:${if (dark) "#0f1012" else "#fff"}}
 table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #9aa3b5;padding:4px 6px;vertical-align:top}th{background:${if (dark) "#1c2a52" else "#e6edff"}}h1{font-size:22px}h2{font-size:19px}h3{font-size:17px}"""
     AndroidView(factory = { WebView(it).apply { settings.javaScriptEnabled = false; settings.builtInZoomControls = true; settings.displayZoomControls = false } },
         update = { it.loadDataWithBaseURL(null, "<html><head><meta name=viewport content='width=device-width'><style>$css</style></head><body>$body</body></html>", "text/html", "utf-8", null) },
