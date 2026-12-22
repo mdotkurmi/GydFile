@@ -170,5 +170,14 @@
         <receiver
             android:name=".gyd.FileActionReceiver"
             android:exported="false" />
+        <!-- Phase 6: GydCore's backup and new-phone restore (only GydCore can bind: signature permission). -->
+        <service
+            android:name=".backup.CoreBackupAgent"
+            android:exported="true"
+            android:permission="com.gydlab.permission.BACKUP">
+            <intent-filter>
+                <action android:name="com.gydlab.action.BACKUP_AGENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

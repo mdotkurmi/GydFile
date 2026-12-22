@@ -28,7 +28,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = run
-        versionName = "0.2.$run"
+        versionName = "0.3.$run"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Sign-in app IDs for the clouds. Set them as repository secrets, or type them in the app.
         fun env(name: String) = "\"" + (System.getenv(name) ?: "").replace("\"", "") + "\""
