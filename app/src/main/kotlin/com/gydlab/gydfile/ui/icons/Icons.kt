@@ -49,6 +49,8 @@ object GI {
     const val chart = "M4 20V11M10 20V5M16 20v-7M2 20h20"
     const val clock = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"
     const val back = "M15 5l-7 7 7 7"
+    const val up = "M5 15l7-7 7 7"
+    const val down = "M5 9l7 7 7-7"
     const val more = "M12 5h.01M12 12h.01M12 19h.01"
     const val plus = "M12 5v14M5 12h14"
     const val copy = "M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h8"

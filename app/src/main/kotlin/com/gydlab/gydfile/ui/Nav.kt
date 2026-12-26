@@ -45,6 +45,7 @@ sealed interface Screen {
     data object ScreenSort : Screen
     data class PdfEdit(val fsId: String, val entry: VEntry) : Screen
     data class OfficeEdit(val fsId: String, val entry: VEntry) : Screen
+    data class TextEdit(val fsId: String, val entry: VEntry) : Screen
     data object Certificates : Screen
     data object Recent : Screen
     data class VideoEdit(val fsId: String, val entry: VEntry) : Screen

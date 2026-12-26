@@ -32,6 +32,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,6 +200,7 @@ fun ArchiveScreen(nav: Nav, s: Screen.Archive) {
     var askPassword by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val picked = remember { mutableStateListOf<String>() }
+    val find = remember(s) { com.gydlab.gydfile.ui.viewers.FindState() }
 
     LaunchedEffect(s, password) {
         try {
@@ -225,8 +228,18 @@ fun ArchiveScreen(nav: Nav, s: Screen.Archive) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar(s.entry.name, onBack = { nav.back() })
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        Bar(s.entry.name, onBack = { com.gydlab.gydfile.ui.viewers.leave(nav, ctx) }) {
+            app.locations.get(s.fsId)?.let { fs ->
+                androidx.compose.material3.IconButton(onClick = { if (find.open) find.close() else find.open = true }, modifier = Modifier.semantics { contentDescription = "Find in this file" }) { com.gydlab.gydfile.ui.icons.GIcon(com.gydlab.gydfile.ui.icons.GI.search) }
+                com.gydlab.gydfile.ui.viewers.FileMenu(nav, fs, s.entry, { r -> nav.replace(s.copy(entry = r)) })
+            }
+        }
+        if (find.open) com.gydlab.gydfile.ui.viewers.FindBar(find)
         val list = entries
+        // Finding in an archive shows only the files whose names match.
+        val shown = remember(list, find.active) { list?.filter { find.active.isEmpty() || it.name.contains(find.active, ignoreCase = true) }.orEmpty() }
+        LaunchedEffect(shown, find.active) { find.count = if (find.active.isEmpty()) 0 else shown.size; find.index = if (find.count > 0) 0 else -1 }
         when {
             error != null -> Empty("Couldn't open this archive: $error")
             list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -245,7 +258,7 @@ fun ArchiveScreen(nav: Nav, s: Screen.Archive) {
                 if (s.entry.name.lowercase().endsWith(".zip") && list.count { com.gydlab.gydfile.core.eng.Gerber.isGerberLike(it.name.substringAfterLast('/')) } >= 2)
                     androidx.compose.material3.Button(onClick = { nav.go(Screen.Pcb(s.fsId, s.entry)) }, modifier = Modifier.padding(start = 14.dp, top = 8.dp)) { Text("View the PCB") }
                 LazyColumn(Modifier.weight(1f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    items(list, key = { it.name }) { a ->
+                    items(shown, key = { it.name }) { a ->
                         val sel = a.name in picked
                         EntryRow(VEntry(a.name.trimEnd('/').substringAfterLast('/'), a.name, a.isDir, a.size.coerceAtLeast(0), 0), selected = sel, selecting = true, showOpener = false,
                             subtitle = a.name + if (a.encrypted) " · locked" else "") { if (sel) picked.remove(a.name) else picked.add(a.name) }

@@ -87,7 +87,8 @@ fun editorFor(fs: Vfs, e: VEntry): Screen? = when (FileTypes.extensionOf(e.name)
     "pdf" -> Screen.PdfEdit(fs.id, e)
     "docx", "xlsx", "pptx", "csv" -> Screen.OfficeEdit(fs.id, e)
     "mp4", "mov", "m4v", "3gp", "webm", "mkv" -> Screen.VideoEdit(fs.id, e)
-    else -> null
+    "rtf" -> null
+    else -> if (FileTypes.of(e.name).viewer == Viewer.TEXT) Screen.TextEdit(fs.id, e) else null
 }
 
 /**
@@ -278,12 +279,14 @@ fun FolderPickerDialog(title: String, onDismiss: () -> Unit, onPick: (Vfs, Strin
                     TextButton(onClick = { if (trail.size > 1) trail.removeAt(trail.lastIndex) else { fs = null; trail.clear() } }) { Text("Back") }
                     TextButton(onClick = { newFolder = true }) { Text("New folder") }
                 }
+                // Held here: the list is drawn a moment later, when opening the next folder has already emptied it.
+                val found = dirs
                 when {
-                    error != null -> Text(error!!, color = LocalGyd.current.warn, fontSize = 13.sp)
-                    dirs == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    dirs!!.isEmpty() -> Text("No folders here. You can choose this one.", color = LocalGyd.current.muted, fontSize = 13.sp)
+                    error != null -> Text(error.orEmpty(), color = LocalGyd.current.warn, fontSize = 13.sp)
+                    found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    found.isEmpty() -> Text("No folders here. You can choose this one.", color = LocalGyd.current.muted, fontSize = 13.sp)
                     else -> LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(dirs!!, key = { it.path }) { d ->
+                        items(found, key = { it.path }) { d ->
                             Row(Modifier.fillMaxWidth().clickable { trail.add(d.path to d.name) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 GIcon(GI.folder, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Text(d.name, maxLines = 1)
                             }

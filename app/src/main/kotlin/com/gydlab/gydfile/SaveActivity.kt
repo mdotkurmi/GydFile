@@ -12,6 +12,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.gydlab.gydfile.core.vfs.VPaths
 import com.gydlab.gydfile.ui.theme.GydTheme
@@ -97,8 +100,11 @@ class SaveActivity : ComponentActivity() {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(names.take(3).joinToString("\n") + if (names.size > 3) "\nand ${names.size - 3} more" else "", style = MaterialTheme.typography.bodyMedium)
                                 SaveTarget.entries.forEach { t ->
-                                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = target == t, onClick = { target = t })
+                                    androidx.compose.foundation.layout.Row(
+                                        Modifier.selectable(selected = target == t, role = Role.RadioButton) { target = t },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(selected = target == t, onClick = null, modifier = Modifier.padding(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(t.label)
                                             Text(t.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
