@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.gydlab.gydfile.ui.theme.GydThread
 import androidx.compose.ui.unit.sp
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.rendering.PDFRenderer
@@ -133,7 +134,7 @@ fun PinchZoom(modifier: Modifier = Modifier, content: @Composable (Float) -> Uni
         Box(Modifier.fillMaxSize().horizontalScroll(h, enabled = scale > 1f)) {
             Box(Modifier.width(w).fillMaxHeight()) { content(scale) }
         }
-        Row(Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xCC1B2235))) {
+        Row(Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(GydThread.CardHigh.copy(alpha = 0.9f))) {
             TextButton(onClick = { scale = (scale / 1.5f).coerceAtLeast(1f) }) { Text("−", color = Color.White, fontSize = 18.sp) }
             TextButton(onClick = { scale = 1f; scope.launch { h.scrollTo(0) } }) { Text("${(scale * 100).toInt()}%", color = Color.White, fontSize = 13.sp) }
             TextButton(onClick = { scale = (scale * 1.5f).coerceAtMost(5f) }) { Text("+", color = Color.White, fontSize = 18.sp) }
