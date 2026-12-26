@@ -134,7 +134,9 @@ fun PcbScreen(nav: Nav, s: Screen.Pcb) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar(s.entry.name, onBack = { nav.back() }) { TextButton(onClick = { bottom = !bottom; hidden.clear(); board?.let { b -> hidden.addAll(b.layers.filter { l -> isOtherSide(l.kind, bottom) }.map { it.name }) } }) { Text(if (bottom) "Top" else "Bottom") } }
+        Bar(s.entry.name, onBack = { nav.back() }) { TextButton(onClick = { bottom = !bottom; hidden.clear(); board?.let { b -> hidden.addAll(b.layers.filter { l -> isOtherSide(l.kind, bottom) }.map { it.name }) } }) { Text(if (bottom) "Top" else "Bottom") }
+            app.locations.get(s.fsId)?.let { com.gydlab.gydfile.ui.viewers.FileMenu(nav, it, s.entry, { r -> nav.replace(s.copy(entry = r)) }) }
+        }
         val b = board
         when {
             error != null -> Empty("Couldn't read the board: $error")
@@ -233,7 +235,9 @@ fun BomScreen(nav: Nav, s: Screen.Bom) {
         }.onSuccess { bom = it }.onFailure { failed = it.message }
     }
     Column(Modifier.fillMaxSize()) {
-        Bar(s.entry.name, onBack = { nav.back() }) { TextButton(onClick = { nav.replace(Screen.View(s.fsId, s.entry)) }) { Text("As table") } }
+        Bar(s.entry.name, onBack = { nav.back() }) { TextButton(onClick = { nav.replace(Screen.View(s.fsId, s.entry)) }) { Text("As table") }
+            app.locations.get(s.fsId)?.let { com.gydlab.gydfile.ui.viewers.FileMenu(nav, it, s.entry, { r -> nav.replace(s.copy(entry = r)) }) }
+        }
         val b = bom
         when {
             failed != null -> Empty(failed!!)

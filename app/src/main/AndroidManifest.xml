@@ -130,6 +130,21 @@
                 <data android:mimeType="application/gzip" />
             </intent-filter>
         </activity>
+        <!-- "Save to GydFile" in any app's share menu: one file or several, of any kind. -->
+        <activity
+            android:name=".SaveActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/save_to_gydfile"
+            android:taskAffinity=""
+            android:theme="@style/Theme.GydFile.Save">
+            <intent-filter android:label="@string/save_to_gydfile">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

@@ -30,22 +30,38 @@ private val Light = lightColorScheme(
     error = Color(0xFFC4501D),
 )
 
+/**
+ * Gyd Thread, the family look (Version 2): near-black background, raised cards with a thin border,
+ * soft white text and GydFile's blue as the accent. The same palette is in every Gyd app.
+ */
+object GydThread {
+    val Background = Color(0xFF0F1012)
+    val Card = Color(0xFF1A1C20)
+    val CardHigh = Color(0xFF22252A)
+    val Border = Color(0xFF2C2F35)
+    val Text = Color(0xFFF1F2F4)
+    val Muted = Color(0xFFA3A9B3)
+    val File = Color(0xFF6E9BFF)
+}
+
 private val Dark = darkColorScheme(
-    primary = Color(0xFF8FB0FF), onPrimary = Color(0xFF0B1533),
-    primaryContainer = Color(0xFF1C2A52), onPrimaryContainer = Color(0xFFDCE5FF),
+    primary = GydThread.File, onPrimary = GydThread.Background,
+    primaryContainer = Color(0xFF1E2A45), onPrimaryContainer = GydThread.Text,
     secondary = Color(0xFF4FD1AE), onSecondary = Color(0xFF00382B),
-    background = Color(0xFF0E1322), onBackground = Color(0xFFE9EDF7),
-    surface = Color(0xFF0E1322), onSurface = Color(0xFFE9EDF7),
-    surfaceVariant = Color(0xFF181F33), onSurfaceVariant = Color(0xFFA3ABC0),
-    surfaceContainer = Color(0xFF181F33), surfaceContainerHigh = Color(0xFF1E2640), surfaceContainerLow = Color(0xFF151B2D),
-    outline = Color(0xFF283149), outlineVariant = Color(0xFF283149),
+    background = GydThread.Background, onBackground = GydThread.Text,
+    surface = GydThread.Background, onSurface = GydThread.Text,
+    surfaceVariant = GydThread.Card, onSurfaceVariant = GydThread.Muted,
+    surfaceContainer = GydThread.Card, surfaceContainerHigh = GydThread.CardHigh, surfaceContainerLow = Color(0xFF15171A),
+    surfaceContainerLowest = GydThread.Background, surfaceContainerHighest = Color(0xFF2A2D33),
+    outline = GydThread.Border, outlineVariant = Color(0xFF24272C),
     error = Color(0xFFFF9A6B),
 )
 
 @Composable
 fun GydTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val g = if (dark) GydColors(Color(0xFF4FD1AE), Color(0xFF103A30), Color(0xFFFF9A6B), Color(0xFF40210F), Color(0xFF1C2A52), Color(0xFFA3ABC0), Color(0xFF283149))
+    // Version 2: GydFile is always in the family's dark Gyd Thread look.
+    val dark = true
+    val g = if (dark) GydColors(Color(0xFF4FD1AE), Color(0xFF103A30), Color(0xFFFF9A6B), Color(0xFF40210F), Color(0xFF1E2A45), GydThread.Muted, GydThread.Border)
     else GydColors(Color(0xFF0B7D62), Color(0xFFDFF5EE), Color(0xFFC4501D), Color(0xFFFDE9DF), Color(0xFFE6EDFF), Color(0xFF545C70), Color(0xFFDFE3EC))
     val base = Typography()
     val type = base.copy(
@@ -54,6 +70,15 @@ fun GydTheme(content: @Composable () -> Unit) {
         headlineSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 30.sp),
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalGyd provides g) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        if (!view.isInEditMode) androidx.compose.runtime.SideEffect {
+            (view.context as? android.app.Activity)?.window?.let { w ->
+                androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
+            }
+        }
         MaterialTheme(colorScheme = if (dark) Dark else Light, typography = type, content = content)
     }
 }

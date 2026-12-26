@@ -155,6 +155,7 @@ fun MainScreen(open: String?) {
                 Screen.ScreenSort -> ScreenSortScreen(nav)
                 is Screen.PdfEdit -> PdfEditScreen(nav, s)
                 is Screen.OfficeEdit -> OfficeEditScreen(nav, s)
+                is Screen.TextEdit -> com.gydlab.gydfile.ui.screens.TextEditScreen(nav, s)
                 Screen.Certificates -> CertificatesScreen(nav)
                 Screen.Recent -> RecentScreen(nav)
                 is Screen.VideoEdit -> VideoEditScreen(nav, s)

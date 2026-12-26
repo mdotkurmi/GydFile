@@ -115,6 +115,8 @@ private fun OpenedHost(start: Screen, onClose: () -> Unit) {
         is Screen.OfficeEdit -> OfficeEditScreen(nav, s)
         is Screen.Editor -> EditorScreen(nav, s)
         is Screen.VideoEdit -> VideoEditScreen(nav, s)
+        is Screen.TextEdit -> com.gydlab.gydfile.ui.screens.TextEditScreen(nav, s)
+        is Screen.Pcb -> com.gydlab.gydfile.ui.screens.PcbScreen(nav, s)
         Screen.Certificates -> CertificatesScreen(nav)
         else -> { onClose() }
     }
