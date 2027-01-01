@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -107,6 +108,7 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
     val find = remember(s) { FindState() }
     var goTo by remember(s) { mutableStateOf(false) }
     val pdf = remember(s) { PdfPlace() }
+    var explain by remember(s) { mutableStateOf(false) }
 
     if (fs == null) { Column { Bar(s.entry.name, onBack = { leave(nav, ctx) }); Empty("This location isn't connected") }; return }
 
@@ -124,6 +126,7 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
                 nav.replace(Screen.View(s.fsId, r, s.siblings.map { if (it.path == current.path) r else it }))
             }) { close ->
                 if (canFind) DropdownMenuItem(text = { Text("Find") }, onClick = { close(); find.open = true })
+                if (com.gydlab.gydfile.gyd.Explain.canExplain(shows)) DropdownMenuItem(text = { Text("Explain this file") }, onClick = { close(); explain = true })
                 if (shows == Viewer.PDF) {
                     DropdownMenuItem(text = { Text("Go to page…") }, onClick = { close(); goTo = true })
                     DropdownMenuItem(text = { Text("Copy this page's text") }, onClick = {
@@ -156,10 +159,58 @@ fun ViewerScreen(nav: Nav, s: Screen.View) {
             }
         }
     }
+    if (explain) ExplainDialog(fs, current) { explain = false }
     if (goTo) com.gydlab.gydfile.ui.TextDialog("Go to page", (pdf.page + 1).toString(), label = "Page, 1 to ${pdf.count}", confirm = "Go", onDismiss = { goTo = false }) { n ->
         goTo = false
         n.trim().toIntOrNull()?.takeIf { it in 1..pdf.count }?.let { pdf.jump = it - 1 } ?: toast("There's no page $n")
     }
+}
+
+/**
+ * "Explain this file": GydCore's AI (Claude Haiku on the owner's key) says what the file is, its key
+ * facts and anything to do, word by word. Closing the dialog stops it.
+ */
+@Composable
+private fun ExplainDialog(fs: com.gydlab.gydfile.core.vfs.Vfs, entry: VEntry, onDismiss: () -> Unit) {
+    val app = GydFileApp.app
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var answer by remember(entry) { mutableStateOf("") }
+    var note by remember(entry) { mutableStateOf<String?>("Reading the file…") }
+    var done by remember(entry) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(entry) {
+        val viewer = FileTypes.of(entry.name).viewer
+        val text = runCatching {
+            withContext(Dispatchers.IO) { com.gydlab.gydfile.gyd.Explain.text(app.materializer.local(fs, entry), viewer) }
+        }.getOrElse { note = "Couldn't read the file: ${it.message ?: "unknown error"}"; done = true; return@LaunchedEffect }
+        if (text.isBlank()) { note = "There are no words in this file to explain. It may be a scan."; done = true; return@LaunchedEffect }
+        note = if (text.length >= com.gydlab.gydfile.gyd.Explain.MAX_CHARS) "Asking GydCore (the first part of a long file)…" else "Asking GydCore…"
+        com.gydlab.gydfile.gyd.Explain.stream(ctx, entry.name, entry.path, text).collect { e ->
+            when (e) {
+                is com.gydlab.platform.client.AiStreamEvent.Delta -> { answer += e.text; note = null }
+                is com.gydlab.platform.client.AiStreamEvent.Done -> {
+                    answer = e.text.ifBlank { answer }
+                    note = listOfNotNull(e.provider?.let { "By $it" }, if (text.length >= com.gydlab.gydfile.gyd.Explain.MAX_CHARS) "from the first part only" else null).joinToString(", ").ifBlank { null }
+                    done = true
+                }
+                is com.gydlab.platform.client.AiStreamEvent.Failed -> { note = e.message; done = true }
+            }
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("About ${entry.name}") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                if (answer.isNotBlank()) Text(answer)
+                note?.let { Text(it, color = LocalGyd.current.muted, fontSize = 13.sp) }
+                if (!done) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = answer.isNotBlank(), onClick = { copyText(ctx, answer); toast("Copied") }) { Text("Copy") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(if (done) "Close" else "Stop") } },
+    )
 }
 
 /** Viewers that show words, so they can be searched. */
